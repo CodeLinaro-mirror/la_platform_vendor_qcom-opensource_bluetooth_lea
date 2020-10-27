@@ -1,0 +1,1067 @@
+/******************************************************************************
+ *  Copyright (c) 2020, The Linux Foundation. All rights reserved.
+ *
+ *  Redistribution and use in source and binary forms, with or without
+ *  modification, are permitted provided that the following conditions are
+ *  met:
+ *      * Redistributions of source code must retain the above copyright
+ *        notice, this list of conditions and the following disclaimer.
+ *      * Redistributions in binary form must reproduce the above
+ *        copyright notice, this list of conditions and the following
+ *        disclaimer in the documentation and/or other materials provided
+ *        with the distribution.
+ *      * Neither the name of The Linux Foundation nor the names of its
+ *        contributors may be used to endorse or promote products derived
+ *        from this software without specific prior written permission.
+ *
+ *  THIS SOFTWARE IS PROVIDED "AS IS" AND ANY EXPRESS OR IMPLIED
+ *  WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+ *  MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT
+ *  ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS
+ *  BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+ *  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+ *  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR
+ *  BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+ *  WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE
+ *  OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN
+ *  IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ *****************************************************************************/
+
+package com.android.bluetooth.csipclient;
+
+import android.bluetooth.BluetoothCsip;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothUuid;
+import android.bluetooth.CoordinatedSet;
+import android.bluetooth.IBluetoothCsip;
+import android.bluetooth.IBluetoothCsipCallbacks;
+import android.bluetooth.BluetoothCsipCallbacks;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.HandlerThread;
+import android.os.IBinder;
+import android.os.RemoteException;
+import android.os.ParcelUuid;
+
+import android.util.Log;
+
+import com.android.bluetooth.btservice.AdapterService;
+import com.android.bluetooth.btservice.ProfileService;
+import com.android.bluetooth.btservice.ServiceFactory;
+import com.android.bluetooth.Utils;
+
+import java.util.ArrayList;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * Provides Bluetooth CSIP Client profile, as a service in the Bluetooth application.
+ * @hide
+ */
+public class CsipService extends ProfileService {
+    private static final boolean DBG = true;
+    private static final String TAG = "CsipService";
+    protected static final boolean VDBG = true;//Log.isLoggable(TAG, Log.VERBOSE);
+
+    private CsipScanner mCsipScanner;
+
+    private static CsipService sCsipService;
+
+    private AdapterService mAdapterService;
+
+    CsipNativeInterface mCsipNativeInterface;
+
+    CsipAppMap mAppMap = new CsipAppMap();
+
+    private static List<CoordinatedSet> mCoordinatedSets = new ArrayList<CoordinatedSet>();
+
+    private static HashMap<Integer, byte[]> setSirkMap = new HashMap<Integer, byte[]>();
+
+    private static final int INVALID_APP_ID = 0x10;
+    private static final int INVALID_SET_ID = 0x10;
+    private static final UUID EMPTY_UUID = UUID.fromString("00000000-0000-0000-0000-000000000000");
+
+    /* parameters to hold details for ongoing set discovery and pending set discovery */
+    private SetDiscoveryRequest mCurrentSetDisc = null;
+    private SetDiscoveryRequest mPendingSetDisc = null;
+
+    /* Constants for Coordinated set properties */
+    private static final String SET_ID = "SET_ID";
+    private static final String INCLUDING_SRVC = "INCLUDING_SRVC";
+    private static final String SIZE = "SIZE";
+    private static final String SIRK = "SIRK";
+    private static final String LOCK_SUPPORT = "LOCK_SUPPORT";
+
+    private class SetDiscoveryRequest {
+        private int mAppId = INVALID_APP_ID;
+        private int mSetId = INVALID_SET_ID;
+        private boolean mDiscInProgress = false;
+
+        SetDiscoveryRequest() {
+            mAppId = INVALID_APP_ID;
+            mSetId = INVALID_SET_ID;
+            mDiscInProgress = false;
+        }
+
+        SetDiscoveryRequest(int appId, int setId, boolean inProgress) {
+            mAppId = appId;
+            mSetId = setId;
+            mDiscInProgress = inProgress;
+        }
+    }
+
+    private final BroadcastReceiver mReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (action == null) {
+                Log.e(TAG, "Received intent with null action");
+                return;
+            }
+
+            switch (action) {
+                case BluetoothDevice.ACTION_BOND_STATE_CHANGED:
+                    BluetoothDevice device = intent.getParcelableExtra(
+                            BluetoothDevice.EXTRA_DEVICE);
+                    int bondState = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE,
+                        BluetoothDevice.ERROR);
+                    if (bondState == BluetoothDevice.BOND_NONE) {
+                        int setId = getRemoteDeviceSetId(device, null);
+                        if (setId < BluetoothCsip.INVALID_SET_ID) {
+                            Log.i(TAG, " Set Member "+ device +
+                                    " unpaired. Set ID: " + setId);
+                            removeSetMemberFromCSet(setId, device);
+                        }
+                    }
+                    break;
+            }
+
+        }
+    };
+
+
+    @Override
+    protected IProfileServiceBinder initBinder() {
+        return new CsipBinder(this);
+    }
+
+    @Override
+    protected boolean start() {
+        if (DBG) {
+            Log.d(TAG, "start()");
+        }
+
+        mCsipNativeInterface = Objects.requireNonNull(CsipNativeInterface.getInstance(),
+                "CsipNativeInterface cannot be null when CsipService starts");
+
+        mAdapterService = Objects.requireNonNull(AdapterService.getAdapterService(),
+                "AdapterService cannot be null when A2dpService starts");
+
+        mCsipScanner = new CsipScanner(this);
+
+        mCsipNativeInterface.init();
+        setCsipService(this);
+
+        // register receiver for Bluetooth State change
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED);
+        registerReceiver(mReceiver, filter);
+
+        return true;
+    }
+
+    private static synchronized void setCsipService(CsipService instance) {
+        if (DBG) {
+            Log.d(TAG, "setCsipService(): set to: " + instance);
+        }
+        sCsipService = instance;
+    }
+
+    protected boolean stop() {
+        if (DBG) {
+            Log.d(TAG, "stop()");
+        }
+
+        if (mCsipScanner != null) {
+            mCsipScanner.cleanup();
+        }
+
+        if (sCsipService == null) {
+            Log.w(TAG, "stop() called already..");
+            return true;
+        }
+
+        unregisterReceiver(mReceiver);
+
+        // Cleanup native interface
+        mCsipNativeInterface.cleanup();
+        mCsipNativeInterface = null;
+
+        // Mark service as stopped
+        setCsipService(null);
+
+        // cleanup initializations
+        mCsipScanner = null;
+        mAdapterService = null;
+
+        return true;
+    }
+
+    @Override
+    protected void cleanup() {
+        if (DBG) {
+            Log.d(TAG, "cleanup()");
+        }
+
+        // Cleanup native interface
+        if (mCsipNativeInterface != null) {
+            mCsipNativeInterface.cleanup();
+            mCsipNativeInterface = null;
+        }
+
+        // cleanup initializations
+        mCsipScanner = null;
+        mAdapterService = null;
+    }
+
+    /**
+     * Get the CsipService instance
+     * @return CsipService instance
+     */
+    public static synchronized CsipService getCsipService() {
+        if (sCsipService == null) {
+            Log.w(TAG, "getCsipService(): service is NULL");
+            return null;
+        }
+
+        if (!sCsipService.isAvailable()) {
+            Log.w(TAG, "getCsipService(): service is not available");
+            return null;
+        }
+
+        return sCsipService;
+    }
+
+    /* API to load coordinated set from bonded device on BT ON */
+    public static void loadCoordinatedSetFromBondedDevice (
+            BluetoothDevice device, String setDetails) {
+        String[] csets = setDetails.split(" ");
+        if (VDBG) Log.v(TAG, " Device is part of " + csets.length + " coordinated set");
+
+        for (String setInfo: csets) {
+            String[] setProperties = setInfo.split("~");
+            int setId = INVALID_SET_ID, size = 0;
+            UUID inclSrvcUuid = UUID.fromString("00000000-0000-0000-0000-000000000000");
+            boolean lockSupport = false;
+
+            for (String property: setProperties) {
+                if (VDBG) Log.v(TAG, "Property = " + property);
+                String[] propSplit = property.split(":");
+                if (propSplit[0].equals(SET_ID)) {
+                    setId = Integer.parseInt(propSplit[1]);
+                } else if (propSplit[0].equals(INCLUDING_SRVC)) {
+                    inclSrvcUuid = UUID.fromString(propSplit[1]);
+                } else if (propSplit[0].equals(SIZE)) {
+                    size = Integer.parseInt(propSplit[1]);
+                } else if (propSplit[0].equals(SIRK) && setId != 16) {
+                    setSirkMap.put(setId, CsipScanner.hexStringToByteArray(propSplit[1]));
+                } else if (propSplit[0].equals(LOCK_SUPPORT)) {
+                    lockSupport = Boolean.parseBoolean(propSplit[1]);
+                }
+            }
+
+            CoordinatedSet set = getCoordinatedSet(setId, false);
+            if (set == null) {
+                List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
+                members.add(device);
+                set = new CoordinatedSet(setId, size, members,
+                        new ParcelUuid(inclSrvcUuid), lockSupport);
+                mCoordinatedSets.add(set);
+            } else {
+                if (!set.getCoordinatedSetMembers().contains(device)) {
+                    set.getCoordinatedSetMembers().add(device);
+                }
+            }
+            if (VDBG) Log.v(TAG, "Device " + device + " loaded in Set ("+ setId +")"
+                            + " Members: " + set.getCoordinatedSetMembers());
+        }
+    }
+
+    private static class CsipBinder
+            extends IBluetoothCsip.Stub implements IProfileServiceBinder {
+        private CsipService mService;
+
+        private CsipService getService() {
+            if (!Utils.checkCaller()) {
+                Log.w(TAG, "not allowed for non-active user");
+                return null;
+            }
+            if (mService != null && mService.isAvailable()) {
+                return mService;
+            }
+            return null;
+        }
+
+        CsipBinder(CsipService service) {
+            if (DBG) {
+                Log.v(TAG, "CsipBinder()");
+            }
+            mService = service;
+        }
+
+        @Override
+        public void cleanup() {
+            mService = null;
+        }
+
+        @Override
+        public void connect(int appId, BluetoothDevice device) {
+            if (DBG) {
+                Log.d(TAG, "connect: Device " + device);
+            }
+
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.connect(appId, device);
+        }
+
+        @Override
+        public void disconnect(int appId, BluetoothDevice device) {
+            if (DBG) {
+                Log.d(TAG, "disconnect: Device " + device);
+            }
+
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.disconnect(appId, device);
+        }
+
+        @Override
+        public void registerCsipApp(ParcelUuid uuid, IBluetoothCsipCallbacks callback) {
+            if (DBG) {
+                Log.d(TAG, "registerCsipApp");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.registerCsipApp(uuid.getUuid(), callback, null);
+        }
+
+        @Override
+        public void unregisterCsipApp(int appId) {
+            if (DBG) {
+                    Log.d(TAG, "unregisterCsipApp");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.unregisterCsipApp(appId);
+        }
+
+        @Override
+        public void setLockValue(int appId, int setId, List<BluetoothDevice> devices,
+                   int value) {
+            if (DBG) {
+                Log.d(TAG, "setLockValue");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.setLockValue(appId, setId, devices, value);
+        }
+
+        @Override
+        public void startSetDiscovery(int appId, int setId) throws RemoteException  {
+            if (DBG) {
+                Log.d(TAG, "startSetDiscovery");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+            service.startSetDiscovery(appId, setId);
+        }
+
+        @Override
+        public void stopSetDiscovery(int appId, int setId) {
+            if (DBG) {
+                Log.d(TAG, "stopSetDiscovery");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return;
+            }
+
+            service.stopSetDiscovery(appId, setId);
+        }
+
+        @Override
+        public void getLockStatus(int appId, int setId, List<BluetoothDevice> devices) {
+            if (DBG) {
+                Log.d(TAG, "getLockStatus");
+            }
+        }
+
+        @Override
+        public List<CoordinatedSet> getDiscoveredCoordinatedSets(boolean mPublicAddr) {
+            if (DBG) {
+                Log.d(TAG, "getDiscoveredCoordinatedSets");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return null;
+            }
+            return service.getDiscoveredCoordinatedSets(mPublicAddr);
+        }
+
+        @Override
+        public CoordinatedSet getCoordinatedSet(int setId, boolean mPublicAddr) {
+            if (DBG) {
+                Log.d(TAG, "getCoordinatedSet");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return null;
+            }
+            return (service.getCoordinatedSet(setId, mPublicAddr));
+        }
+
+        @Override
+        public int getRemoteDeviceSetId (BluetoothDevice device, ParcelUuid uuid,
+                boolean mPublicAddr) {
+            if (DBG) {
+                Log.d(TAG, "getRemoteDeviceSetId");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return INVALID_SET_ID;
+            }
+            return service.getRemoteDeviceSetId(device, uuid, mPublicAddr);
+        }
+
+        @Override
+        public boolean isSetDiscoveryInProgress (int setId) {
+            if (DBG) {
+                Log.d(TAG, "isSetDiscoveryInProgress");
+            }
+            CsipService service = getService();
+            if (service == null) {
+                return false;
+            }
+            return service.isSetDiscoveryInProgress(setId);
+        }
+    };
+
+    /**
+     * DeathReceipient handler to unregister applications those are
+     * disconnected ungracefully (ie. crash or forced close).
+     */
+    class CsipAppDeathRecipient implements IBinder.DeathRecipient {
+        int mAppId;
+
+        CsipAppDeathRecipient(int appId) {
+            mAppId = appId;
+            Log.i(TAG, "CsipAppDeathRecipient");
+        }
+
+        @Override
+        public void binderDied() {
+            if (DBG) {
+                Log.d(TAG, "Binder is dead - unregistering app (" + mAppId + ")!");
+            }
+
+            mAppMap.remove(mAppId);
+            unregisterCsipApp(mAppId);
+        }
+
+    }
+
+    /* for registration of other Bluetooth profile in Bluetooth App Space*/
+    public void registerCsipModule(BluetoothCsipCallbacks callback) {
+        Log.d(TAG, "registerCsipModule");
+
+        UUID uuid;
+
+        if (mCsipNativeInterface == null) return;
+        // Generate an unique UUID for Bluetooth Modules which is not used by others apps
+        do {
+            uuid = UUID.randomUUID();
+        } while(mAppMap.appUuids.contains(uuid));
+
+        registerCsipApp(uuid, null, callback);
+    }
+
+    /* Registers CSIP App or module with CSIP native layer */
+    public void registerCsipApp(UUID uuid, IBluetoothCsipCallbacks appCb,
+            BluetoothCsipCallbacks localCallback) {
+        if (DBG) {
+            Log.d(TAG, "registerCsipApp: UUID = " + uuid.toString());
+        }
+
+        boolean isLocal = false;
+        if (localCallback != null) {
+            isLocal = true;
+        }
+
+        mAppMap.add(uuid, isLocal, appCb, localCallback);
+        mCsipNativeInterface.registerCsipApp(uuid.getLeastSignificantBits(),
+                uuid.getMostSignificantBits());
+    }
+
+    /* Unregisters Bluetooth module (BT profile) with CSIP*/
+    public void unregisterCsipModule(int appId) {
+        unregisterCsipApp(appId);
+    }
+
+    /* Unregisters App/Module with CSIP*/
+    public void unregisterCsipApp(int appId) {
+        if (DBG) {
+            Log.d(TAG, "unregisterCsipApp: appId = " + appId);
+        }
+
+		if (mCsipNativeInterface == null) return;
+        mAppMap.remove(appId);
+        mCsipNativeInterface.unregisterCsipApp(appId);
+    }
+
+    /* API to request change in lock value */
+    public void setLockValue(int appId, int setId, List<BluetoothDevice> devices,
+                   int value) {
+        if (DBG) {
+            Log.d(TAG, "setLockValue: appId = " + appId + ", setId: " + setId +
+                    ", value = " + value + ", set Members = " + devices);
+        }
+
+		if (mCsipNativeInterface == null) return;
+        // appId and setId validation is done at stack layer
+        mCsipNativeInterface.setLockValue(appId, setId, devices, value);
+    }
+
+    /* Starts the set members discovery for the requested coordinated set */
+    public void startSetDiscovery(int appId, int setId) throws RemoteException {
+        if (DBG) {
+            Log.d(TAG, "startSetDiscovery. setId = " + setId + " Initiating appId = " + appId);
+        }
+
+        // Get Apllication details
+        CsipAppMap.CsipApp app = mAppMap.getById(appId);
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + appId);
+            return;
+        }
+
+        CoordinatedSet cSet = getCoordinatedSet(setId, true);
+        if (cSet == null || !setSirkMap.containsKey(setId)) {
+            Log.e(TAG, "Invalid Set Id: " + setId);
+            mCurrentSetDisc = null;
+            app.appCb.onSetDiscoveryStatusChanged(setId, BluetoothCsip.SET_DISCOVERY_STOPPED,
+                    BluetoothCsip.DISCOVERY_NOT_STARTED_INVALID_PARAMS);
+            return;
+        }
+
+        /* check if all set members are already discovered */
+        int setSize = cSet.getCoordinatedSetSize();
+        if (setSize != 0 && cSet.getTotalDiscoveredSetMembers() >= setSize) {
+            app.appCb.onSetDiscoveryStatusChanged(setId,
+                    BluetoothCsip.SET_DISCOVERY_STOPPED,
+                    BluetoothCsip.DISCOVERY_COMPLETED);
+            return;
+        }
+
+        if (mCurrentSetDisc != null && mCurrentSetDisc.mDiscInProgress) {
+            Log.e(TAG, "Set Discovery is already in Progress for set: "
+                + mCurrentSetDisc.mSetId + " from AppId: " + mCurrentSetDisc.mAppId
+                + " Stop current set discovery");
+            mPendingSetDisc = new SetDiscoveryRequest(appId, setId, false);
+            mCsipScanner.stopSetDiscovery(mCurrentSetDisc.mSetId, 0);
+            return;
+        } else if (mCurrentSetDisc == null) {
+            mCurrentSetDisc = new SetDiscoveryRequest(appId, setId, false);
+        }
+
+        int transport;
+        byte[] sirk;
+
+        sirk = setSirkMap.get(setId);
+
+        /*TODO: Optimize logic if device type is UNKNOWN */
+        try {
+            BluetoothDevice device = cSet.getCoordinatedSetMembers().get(0);
+            transport = device.getType();
+        } catch (IndexOutOfBoundsException e) {
+            Log.e(TAG, "Invalid Set- No device found : " + e);
+            mCurrentSetDisc = null;
+            return;
+        }
+
+        mCsipScanner.startSetDiscovery(setId, sirk, transport,
+                cSet.getCoordinatedSetSize(), cSet.getCoordinatedSetMembers());
+        mCurrentSetDisc.mDiscInProgress = true;
+
+        try {
+            if (app.appCb != null) {
+                app.appCb.onSetDiscoveryStatusChanged(setId,
+                        BluetoothCsip.SET_DISCOVERY_STARTED,
+                        BluetoothCsip.DISCOVERY_STARTED_BY_APPL);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* Stops the set members discovery for the requested coordinated set */
+    public void stopSetDiscovery(int appId, int setId) {
+        if (DBG) {
+            Log.d(TAG, "stopSetDiscovery: appId = " + appId + " setId = " + setId);
+        }
+
+        // Get Apllication details
+        CsipAppMap.CsipApp app = mAppMap.getById(appId);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + appId);
+            return;
+        }
+
+        // check if requesting app is stopping the discovery
+        if (mCurrentSetDisc == null || mCurrentSetDisc.mAppId != appId) {
+            Log.e(TAG, " Either no discovery in progress or Stop Request from"
+                   + " App which has not started Set Discovery");
+            return;
+        }
+
+        mCsipScanner.stopSetDiscovery(setId, BluetoothCsip.DISCOVERY_STOPPED_BY_APPL);
+    }
+
+    /* Reading lock status of coordinated set for ordered access procedure */
+    public void getLockStatus(int setId, List<BluetoothDevice> devices) {
+        //TODO: Future enhancement
+    }
+
+    /* To connect to Coordinated Set Device */
+    public void connect (int appId, BluetoothDevice device) {
+        Log.d(TAG, "connect Device: " + device + ", appId: " + appId);
+		if (mCsipNativeInterface == null) return;
+        mCsipNativeInterface.connectSetDevice(appId, device);
+    }
+
+    /* To disconnect from Coordinated Set Device */
+    public void disconnect (int appId, BluetoothDevice device) {
+        Log.d(TAG, "disconnect Device: " + device + ", appId: " + appId);
+		if (mCsipNativeInterface == null) return;
+        mCsipNativeInterface.disconnectSetDevice(appId, device);
+    }
+
+    public List<CoordinatedSet> getDiscoveredCoordinatedSets() {
+        return getDiscoveredCoordinatedSets(true);
+    }
+
+    /* returns all discovered coordinated sets  */
+    public List<CoordinatedSet> getDiscoveredCoordinatedSets(boolean mPublicAddr) {
+        if (DBG) {
+            Log.d(TAG, "getDiscoveredCoordinatedSets");
+        }
+
+        /* Add logic to replace random addresses to public addresses if requested */
+        // Iterate on coordinated sets
+        // check address type. Replace with public if requested
+        if (mPublicAddr) {
+            List<CoordinatedSet> coordinatedSets = new ArrayList<CoordinatedSet>();
+            AdapterService adapterService = Objects.requireNonNull(
+                    AdapterService.getAdapterService(),
+                    "AdapterService cannot be null");
+            for (CoordinatedSet set: mCoordinatedSets) {
+                CoordinatedSet cSet = new CoordinatedSet(
+                            set.getCoordinatedSetId(), set.getCoordinatedSetSize(),
+                            new ArrayList<BluetoothDevice>(),
+                            set.getIncludingServiceUUID(), set.isLockSupported());
+                for (BluetoothDevice device: set.getCoordinatedSetMembers()) {
+                    BluetoothDevice publicDevice = device;
+                    if (adapterService.isIgnoreDevice(device)) {
+                        publicDevice = adapterService.getIdentityAddress(device);
+                    }
+                    cSet.getCoordinatedSetMembers().add(publicDevice);
+                }
+                coordinatedSets.add(cSet);
+            }
+            return coordinatedSets;
+        }
+
+        return mCoordinatedSets;
+    }
+
+    public static CoordinatedSet getCoordinatedSet(int setId) {
+        return getCoordinatedSet(setId, true);
+    }
+
+    /* returns requested coordinated set */
+    public static CoordinatedSet getCoordinatedSet(int setId, boolean mPublicAddr) {
+        if (DBG) {
+            Log.d(TAG, "getCoordinatedSet : setId = " + setId
+                    + " mPublicAddr: " + mPublicAddr);
+        }
+
+        AdapterService adapterService = Objects.requireNonNull(
+                AdapterService.getAdapterService(), "AdapterService cannot be null");
+
+        for (CoordinatedSet cSet: mCoordinatedSets) {
+            if (cSet.getCoordinatedSetId() == setId) {
+                if (!mPublicAddr) {
+                    return cSet;
+
+                // Public addresses are requested. Replace address with public addr
+                } else {
+                    CoordinatedSet set = new CoordinatedSet(
+                            cSet.getCoordinatedSetId(), cSet.getCoordinatedSetSize(),
+                            new ArrayList<BluetoothDevice>(),
+                            cSet.getIncludingServiceUUID(), cSet.isLockSupported());
+                    for (BluetoothDevice device: cSet.getCoordinatedSetMembers()) {
+                        if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
+                            BluetoothDevice publicDevice = device;
+                            if (adapterService.isIgnoreDevice(device)) {
+                                publicDevice = adapterService.getIdentityAddress(device);
+                            }
+                            set.getCoordinatedSetMembers().add(publicDevice);
+                        }
+                    }
+                    return set;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    public boolean isSetDiscoveryInProgress (int setId) {
+        if (DBG) {
+            Log.d(TAG, "isSetDiscoveryInProgress: setId = " + setId);
+        }
+
+        if (mCurrentSetDisc != null && mCurrentSetDisc.mSetId == setId
+                && mCurrentSetDisc.mDiscInProgress)
+            return true;
+        return false;
+    }
+
+    public int getRemoteDeviceSetId (BluetoothDevice device, ParcelUuid uuid) {
+        return getRemoteDeviceSetId(device, uuid, true);
+    }
+
+    public int getRemoteDeviceSetId (BluetoothDevice device, ParcelUuid uuid,
+            boolean mPublicAddr) {
+        if (DBG) {
+            Log.d(TAG, "getRemoteDeviceSetId: device = " + device + " uuid = " + uuid
+                    + ", mPublicAddr = " + mPublicAddr);
+        }
+
+        BluetoothDevice setDevice = null;
+        if (mPublicAddr && mAdapterService.isIgnoreDevice(device)) {
+            setDevice = mAdapterService.getIdentityAddress(device);
+        }
+
+        if (uuid == null) {
+            uuid = new ParcelUuid(EMPTY_UUID);
+        }
+
+        for (CoordinatedSet cSet: mCoordinatedSets) {
+            if ((cSet.getCoordinatedSetMembers().contains(device) ||
+                    cSet.getCoordinatedSetMembers().contains(setDevice))
+                    && cSet.getIncludingServiceUUID().equals(uuid)) {
+                return cSet.getCoordinatedSetId();
+            }
+        }
+
+        return INVALID_SET_ID;
+    }
+
+    /* This API is called when pairing with LE Audio capable set member fails or
+     * when set member is unpaired. Removing the set member from list gives option
+     * to user to rediscover it */
+    public void removeSetMemberFromCSet(int setId, BluetoothDevice device) {
+        Log.d(TAG, "removeSetMemberFromCSet: setId = " + setId + ", Device: " + device);
+
+        CoordinatedSet cSet = getCoordinatedSet(setId, false);
+        if (cSet != null) {
+            cSet.getCoordinatedSetMembers().remove(device);
+            if (cSet.getCoordinatedSetMembers().size() == 0) {
+                Log.i(TAG, "Last member unpaired. Removing Coordinated Set from database");
+                mCoordinatedSets.remove(cSet);
+                return;
+            }
+        }
+
+        cSet = getCoordinatedSet(setId, true);
+        if (cSet != null) {
+            cSet.getCoordinatedSetMembers().remove(device);
+            if (cSet.getCoordinatedSetMembers().size() == 0) {
+                Log.i(TAG, "Last member unpaired. Removing Coordinated Set from database");
+                mCoordinatedSets.remove(cSet);
+            }
+        }
+    }
+
+    public void printAllCoordinatedSets() {
+        if (VDBG) {
+            for (CoordinatedSet set: mCoordinatedSets) {
+                Log.i(TAG, "SET_ID: " + set.getCoordinatedSetId()
+                    + ", size = " + set.getCoordinatedSetSize()
+                    + ", discovered = " + set.getTotalDiscoveredSetMembers()
+                    + ", Including Srvc Uuid = "+ set.getIncludingServiceUUID()
+                    + ", members = " + set.getCoordinatedSetMembers());
+            }
+        }
+    }
+
+    /* Callback received from CSIP native layer when an APP/module has been registered */
+    protected void onCsipAppRegistered (int status, int appId, UUID uuid) {
+        Log.d(TAG, "onCsipAppRegistered: appId: " + appId + ", UUID: " + uuid.toString());
+
+        CsipAppMap.CsipApp app = mAppMap.getByUuid(uuid);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for UUID: " + uuid.toString());
+            return;
+        }
+
+        app.appId = appId;
+        // Give callback to the application that app has been registered
+        try {
+            if (app.isRegistered && app.isLocal) {
+                app.mCallback.onCsipAppRegistered(status, appId);
+            } else if (app.isRegistered && !app.isLocal) {
+                app.linkToDeath(new CsipAppDeathRecipient(appId));
+                app.appCb.onCsipAppRegistered(status, appId);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* When CSIP Profile connection state has been changed */
+    protected void onConnectionStateChanged(int appId, BluetoothDevice device,
+                int state, int status) {
+        Log.d(TAG, "onConnectionStateChanged: appId: " + appId + ", device: " + device
+                + ", State: " + state + ", Status: " + status);
+
+        CsipAppMap.CsipApp app = mAppMap.getById(appId);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + appId);
+            return;
+        }
+
+        try {
+            if (app.isRegistered && app.isLocal) {
+                app.mCallback.onConnectionStateChanged(state, device);
+            } else if (app.isRegistered && !app.isLocal) {
+                app.appCb.onConnectionStateChanged(state, device);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* When a new set member is discovered as a part of Set Discovery procedure */
+    protected void onSetMemberFound (int setId, BluetoothDevice device) {
+        Log.d(TAG, " setId: " + setId + ", SetMember: " + device);
+        for (CoordinatedSet cSet: mCoordinatedSets) {
+            if (cSet.getCoordinatedSetId() == setId
+                    && !cSet.getCoordinatedSetMembers().contains(device)) {
+                cSet.getCoordinatedSetMembers().add(device);
+                break;
+            }
+        }
+
+        // Give callback to adapterservice to initiate bonding if required
+        mAdapterService.processSetMember(setId, device);
+
+        // Give callback to the application that started Set Discovery
+        CsipAppMap.CsipApp app = mAppMap.getById(mCurrentSetDisc.mAppId);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + mCurrentSetDisc.mAppId);
+            return;
+        }
+
+        try {
+            if (app.appCb != null) {
+                app.appCb.onSetMemberFound(setId, device);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* When set discovery procedure has been completed */
+    protected void onSetDiscoveryCompleted (int setId,
+            int totalDiscovered, int reason) {
+        Log.d(TAG, "onSetDiscoveryCompleted: setId: " + setId + ", totalDiscovered = "
+                + totalDiscovered + "reason: " + reason);
+
+        // mark Set Discovery procedure as completed
+        mCurrentSetDisc.mDiscInProgress = false;
+        // Give callback to the application that Set Discovery has been completed
+        CsipAppMap.CsipApp app = mAppMap.getById(mCurrentSetDisc.mAppId);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + mCurrentSetDisc.mAppId);
+            return;
+        }
+
+        try {
+            if (app.appCb != null) {
+                app.appCb.onSetDiscoveryStatusChanged(setId,
+                        BluetoothCsip.SET_DISCOVERY_STOPPED, reason);
+            }
+
+            CoordinatedSet cSet = getCoordinatedSet(setId, false);
+            if (VDBG && cSet != null) {
+                Log.i(TAG, "Coordinated Set: setId" + setId + ", members: "
+                        + cSet.getCoordinatedSetMembers());
+            }
+
+            if (mPendingSetDisc != null) {
+                mCurrentSetDisc = mPendingSetDisc;
+                mPendingSetDisc = null;
+                startSetDiscovery(mCurrentSetDisc.mAppId, mCurrentSetDisc.mSetId);
+            } else {
+                mCurrentSetDisc = null;
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* Callback received from CSIP native layer when a new Coordinated set has been
+     * identified with remote device */
+    protected void onNewSetFound(int setId, BluetoothDevice device, int size,
+            byte[] sirk, UUID pSrvcUuid, boolean lockSupport) {
+        Log.d(TAG, "onNewSetFound: Address : " + device + ", setId: " + setId
+                + ", size: " + size + ", uuid: " + pSrvcUuid.toString());
+
+        // Form Coordinated Set Object and store in ArrayList
+        List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
+        devices.add(device);
+        CoordinatedSet cSet = new CoordinatedSet(setId, size, devices,
+                new ParcelUuid(pSrvcUuid), lockSupport);
+        mCoordinatedSets.add(cSet);
+
+        // Store sirk in hashmap of setId, sirk
+        setSirkMap.put(setId, sirk);
+
+        // Give Callback to all registered application
+        try {
+            for (CsipAppMap.CsipApp app: mAppMap.mApps) {
+                if (app.isRegistered && !app.isLocal) {
+                     if (app.appCb != null)//temp check
+                    app.appCb.onNewSetFound(setId, device, new ParcelUuid(pSrvcUuid));
+                }
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* Callback received from CSIP native layer when undiscovered set member is connected */
+    protected void onNewSetMemberFound (int setId, BluetoothDevice device) {
+        Log.d(TAG, "onNewSetMemberFound: setId = " + setId + ", Device = " + device);
+
+        if (mAdapterService.isIgnoreDevice(device)) {
+            device = mAdapterService.getIdentityAddress(device);
+        }
+        // check if this device is already part of an already existing coordinated set
+        /* Scenario: When a device was not discovered during initial set discovery
+         *           procedure and later user had explicitely paired with this device
+         *           from pair new device UI option. Not required to send onSetMemberFound
+         *           callback to application*/
+        if (setSirkMap.containsKey(setId)) {
+            for (CoordinatedSet cSet: mCoordinatedSets) {
+                if (cSet.getCoordinatedSetId() == setId &&
+                        (!cSet.getCoordinatedSetMembers().contains(device))) {
+                    cSet.getCoordinatedSetMembers().add(device);
+                    break;
+                }
+            }
+            return;
+        }
+    }
+
+    /* callback received when lock status is changed for requested coordinated set*/
+    protected void onLockStatusChanged (int appId, int setId, int value, int status,
+            List<BluetoothDevice> devices) {
+        Log.d(TAG, "onLockStatusChanged: appId = " + appId + ", setId = " + setId +
+                ", value = " + value + ", status = " + status + ", devices = " + devices);
+        CsipAppMap.CsipApp app = mAppMap.getById(appId);
+
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + appId);
+            return;
+        }
+
+        try {
+            if (app.isRegistered && app.isLocal) {
+                app.mCallback.onLockStatusChanged(setId, value, status, devices);
+            } else if (app.isRegistered && !app.isLocal) {
+                app.appCb.onLockStatusChanged(setId, value, status, devices);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+    }
+
+    /* Callback received when earlier denied lock is now available */
+    protected void onLockAvailable (int appId, int setId, BluetoothDevice device) {
+        Log.d(TAG, "onLockAvailable: Remote(" + device + "), Set Id: "
+                + setId + ", App Id: " + appId);
+
+        CsipAppMap.CsipApp app = mAppMap.getById(appId);
+        if (app == null) {
+            Log.e(TAG, "Application not found for appId: " + appId);
+            return;
+        }
+
+        try {
+            if (app.isRegistered && app.isLocal) {
+                app.mCallback.onLockAvailable(setId, device);
+            } else if (app.isRegistered && !app.isLocal) {
+                app.appCb.onLockAvailable(setId, device);
+            }
+        } catch (RemoteException e) {
+            Log.e(TAG, "Exception : " + e);
+        }
+
+    }
+
+    /* Callback received when set size has been changed */
+    /* TODO: Scanarios are unknown. Actions are to be decided */
+    protected void onSetSizeChanged (int setId, int size, BluetoothDevice device) {
+        Log.d(TAG, "onSetSizeChanged: Set Id: " + setId + ", New Size: " + size +
+          ", Notifying device: " + device);
+
+        // TODO: Logic to be incorporated once use case is understood
+    }
+
+    /* Callback received when set SIRK has been changed */
+    /* TODO: Scanarios are unknown. Actions are to be decided */
+    protected void onSetSirkChanged(int setId, byte[] sirk, BluetoothDevice device) {
+        Log.d(TAG, "onSetSirkChangedSet Id: " + setId + ", Notifying device: " + device);
+
+        // TODO: Logic to be incorporated once use case is understood
+    }
+
+}
