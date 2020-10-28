@@ -1,0 +1,25 @@
+cc_defaults {
+    name: "libbluetoothqti_jni_lea_default",
+    header_libs: ["libbluetooth_headers", "libnativehelper_header_only"],
+    include_dirs: [
+        "system/bt/types",
+        "vendor/qcom/opensource/commonsys/packages/apps/Bluetooth/jni",
+        "vendor/qcom/opensource/commonsys/bluetooth_ext/vhal/include",
+        "vendor/qcom/opensource/commonsys/bluetooth_lea/vhal/include",
+        "vendor/qcom/opensource/commonsys-intf/bluetooth/include",
+        "vendor/qcom/opensource/commonsys/bluetooth_lea/vhal/include",
+    ],
+    shared_libs: [
+        "libandroid_runtime",
+    ],
+}
+
+// BT LE Audio static library for target
+// ========================================================
+cc_library_static {
+    name: "libbluetoothqti_jni_lea",
+    defaults: ["libbluetoothqti_jni_lea_default"],
+    srcs: [
+        "com_android_bluetooth_csip_client.cpp",
+    ],
+}

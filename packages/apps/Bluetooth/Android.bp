@@ -1,0 +1,4 @@
+filegroup {
+    name: "bluetooth-apps-lea-srcs",
+    srcs: ["src/com/android/bluetooth/csipclient/*.java"],
+}
