@@ -1,0 +1,4 @@
+filegroup {
+    name: "framework-settingslib-lea-srcs",
+    srcs: ["src/**/*.java"],
+}
