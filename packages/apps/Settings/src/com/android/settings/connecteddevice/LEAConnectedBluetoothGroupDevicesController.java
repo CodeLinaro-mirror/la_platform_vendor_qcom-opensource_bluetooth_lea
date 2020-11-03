@@ -78,7 +78,7 @@ public class LEAConnectedBluetoothGroupDevicesController extends BasePreferenceC
     private static final String KEY_EIGHT = "group_eight";
     private static final String KEY_NINE = "group_nine";
     private static final String KEY_REMAINING = "group_remaining";
-    private static final String KEY_LEA = "lea_connected_device_list";
+    private static final String KEY_LEA = "group_connected_device_list";
     private LEABluetoothGroupSettingsPreference mGroupSettings;
     private PreferenceGroup mPreferenceGroup;
     private LEAConnectedBluetoothGroupDeviceUpdater mBluetoothDeviceUpdater;

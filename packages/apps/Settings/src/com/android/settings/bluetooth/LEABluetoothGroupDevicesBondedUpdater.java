@@ -48,10 +48,11 @@ import java.util.List;
 /**
  * Maintain and update saved LE Audio group devices(bonded but not connected)
  */
-public class LEABluetoothGroupDevicesBondedUpdater extends LEABluetoothGroupDeviceUpdater {
+public class LEABluetoothGroupDevicesBondedUpdater extends LEABluetoothDeviceUpdater
+        implements Preference.OnPreferenceClickListener {
 
     private static final String TAG = "LEABluetoothGroupDevicesBondedUpdater";
-    private static final String PREF_KEY = "lea_group_options_bonded_devices_updater";
+    private static final String PREF_KEY = "group_options_bonded_devices_updater";
     private int mSetId;
     private GroupUtils mGroupUtils;
 
@@ -73,6 +74,15 @@ public class LEABluetoothGroupDevicesBondedUpdater extends LEABluetoothGroupDevi
         return (device.getBondState() == BluetoothDevice.BOND_BONDED)
                 && !device.isConnected() && isGroupDevice(cachedDevice)
                 && mSetId == mGroupUtils.getSetId(cachedDevice);
+    }
+
+    @Override
+    public boolean onPreferenceClick(Preference preference) {
+        mMetricsFeatureProvider.logClickedPreference(preference, mFragment.getMetricsCategory());
+        final CachedBluetoothDevice device = ((BluetoothDevicePreference) preference)
+                .getBluetoothDevice();
+        device.connect();
+        return true;
     }
 
     @Override

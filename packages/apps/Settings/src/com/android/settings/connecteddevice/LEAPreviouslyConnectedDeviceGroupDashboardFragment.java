@@ -47,12 +47,12 @@ import java.util.List;
 public class LEAPreviouslyConnectedDeviceGroupDashboardFragment extends DashboardFragment {
 
     private static final String TAG = "LEAPreviouslyConnectedDeviceGroupDashboardFragment";
-    static final String KEY_PREVIOUSLY_CONNECTED_GROUP_DEVICES = "lea_saved_device_list";
+    static final String KEY_PREVIOUSLY_CONNECTED_GROUP_DEVICES = "group_saved_device_list";
     private GroupUtils mGroupUtils;
 
     @Override
     public int getHelpResource() {
-        return R.string.lea_help_url_previously_connected_devices;
+        return R.string.group_help_url_previously_connected_devices;
     }
 
     @Override

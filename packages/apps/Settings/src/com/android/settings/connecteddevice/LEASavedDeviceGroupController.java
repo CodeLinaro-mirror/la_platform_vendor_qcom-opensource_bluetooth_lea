@@ -68,7 +68,7 @@ public class LEASavedDeviceGroupController extends BasePreferenceController
         implements PreferenceControllerMixin, LifecycleObserver, OnStart, OnStop,
         DevicePreferenceCallback , OnGearClickListener {
 
-    private static final String KEY = "lea_saved_device_list";
+    private static final String KEY = "group_saved_device_list";
     private static final String KEY_PCG_ONE = "pcg_one";
     private static final String KEY_PCG_TWO = "pcg_two";
     private static final String KEY_PCG_THREE = "pcg_three";

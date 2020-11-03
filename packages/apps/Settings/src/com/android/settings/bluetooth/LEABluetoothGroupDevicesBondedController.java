@@ -64,7 +64,7 @@ public class LEABluetoothGroupDevicesBondedController extends BasePreferenceCont
         DevicePreferenceCallback {
 
     private static final boolean DBG = ConnectedDeviceDashboardFragment.DBG_GROUP;
-    private static final String KEY = "lea_group_options_bonded_devices";
+    private static final String KEY = "group_options_bonded_devices";
     private static final String TAG = "LEABluetoothGroupDevicesBondedController";
     private PreferenceGroup mPreferenceGroup;
     private LEABluetoothGroupDevicesBondedUpdater mGroupDeviceUpdater;

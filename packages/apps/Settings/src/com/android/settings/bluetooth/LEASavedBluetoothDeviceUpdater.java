@@ -132,6 +132,10 @@ public class LEASavedBluetoothDeviceUpdater extends LEABluetoothDeviceUpdater
 
     @Override
     public boolean onPreferenceClick(Preference preference) {
+        mMetricsFeatureProvider.logClickedPreference(preference, mFragment.getMetricsCategory());
+        final CachedBluetoothDevice device = ((BluetoothDevicePreference) preference)
+                .getBluetoothDevice();
+        device.connect();
         return true;
     }
 

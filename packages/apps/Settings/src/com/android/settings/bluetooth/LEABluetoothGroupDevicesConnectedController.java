@@ -63,7 +63,7 @@ public class LEABluetoothGroupDevicesConnectedController extends BasePreferenceC
         implements PreferenceControllerMixin, LifecycleObserver, OnStart, OnStop,
         DevicePreferenceCallback {
 
-    private static final String KEY = "lea_group_options_connected_devices";
+    private static final String KEY = "group_options_connected_devices";
     private static final String TAG = "LEABluetoothGroupDevicesConnectedController";
     private PreferenceGroup mPreferenceGroup;
     private LEABluetoothGroupDevicesConnectedUpdater mGroupDeviceUpdater;

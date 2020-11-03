@@ -57,9 +57,9 @@ import com.android.settingslib.core.lifecycle.Lifecycle;
 */
 public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroupDetailsController {
 
-	private static final boolean DBG = ConnectedDeviceDashboardFragment.DBG_GROUP;
+    private static final boolean DBG = ConnectedDeviceDashboardFragment.DBG_GROUP;
     private static String TAG = "LEABluetoothGroupDetailsButtonsController";
-    private static final String KEY_GROUP_OPTIONS = "lea_group_options";
+    private static final String KEY_GROUP_OPTIONS = "group_options";
     private boolean mConnectButtonInitialized;
     private LEABluetoothGroupOptionsPreference mGroupOptions;
     private boolean mIsUpdate = false;

@@ -91,7 +91,7 @@ public class LEAForgetGroupDialogFragment extends InstrumentedDialogFragment {
         onConfirm)
         .setNegativeButton(android.R.string.cancel, null)
         .create();
-        dialog.setTitle(R.string.groupaaudio_unpair_dialog_title);
+        dialog.setTitle(R.string.groupaudio_unpair_dialog_title);
         dialog.setMessage(context.getString(R.string.groupaudio_unpair_dialog_body, getSetTitle()));
         return dialog;
     }

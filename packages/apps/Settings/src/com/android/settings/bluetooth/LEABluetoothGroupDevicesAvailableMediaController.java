@@ -68,7 +68,7 @@ public class LEABluetoothGroupDevicesAvailableMediaController extends BasePrefer
         LifecycleObserver, OnStart, OnStop, DevicePreferenceCallback {
 
     private static final boolean DBG = ConnectedDeviceDashboardFragment.DBG_GROUP;
-    private static final String KEY = "lea_group_options_active_devices";
+    private static final String KEY = "group_options_active_devices";
     private static final String TAG = "LEABluetoothGroupDevicesAvailableMediaController";
     private PreferenceGroup mPreferenceGroup;
     private LEABluetoothGroupDevicesAvailableMediaDeviceUpdater mGroupDeviceUpdater;

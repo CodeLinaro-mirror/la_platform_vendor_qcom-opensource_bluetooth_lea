@@ -45,7 +45,7 @@ public class LEABluetoothGroupDevicesAvailableMediaDeviceUpdater extends
             LEABluetoothGroupDeviceUpdater {
 
     private static final String TAG = "LEABluetoothGroupDevicesAvailableMediaDeviceUpdater";
-    private static final String PREF_KEY = "lea_group_options_active_devices";
+    private static final String PREF_KEY = "group_options_active_devices";
     private int mSetId;
     private final AudioManager mAudioManager;
     private GroupUtils mGroupUtils;
