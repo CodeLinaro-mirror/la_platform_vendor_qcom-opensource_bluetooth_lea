@@ -49,6 +49,7 @@
 #include "device/include/controller.h"
 #include "bta_csip_api.h"
 
+#include "btif_api.h"
 #include "btif_common.h"
 #include "btif_util.h"
 
@@ -169,10 +170,10 @@ void btif_csip_evt (tBTA_CSIP_EVT event, tBTA_CSIP_DATA* p_data) {
 
 /* Initialization of CSIP module on BT ON*/
 bt_status_t btif_csip_init( btcsip_callbacks_t* callbacks ) {
-  BTIF_TRACE_EVENT("%s Hemant", __func__);
   bt_csip_callbacks = callbacks;
 
   do_in_jni_thread(Bind(BTA_CsipEnable, btif_csip_evt));
+  btif_register_uuid_srvc_disc(Uuid::FromString("1846"));
 
   return BT_STATUS_SUCCESS;
 }

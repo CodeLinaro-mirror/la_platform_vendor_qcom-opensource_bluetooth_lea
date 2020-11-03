@@ -267,7 +267,7 @@ void bta_csip_gattc_register() {
                           LOG(INFO) << "CSIP GATT IF : "
                                     << +bta_csip_cb.gatt_if;
                         }
-                      }));
+                      }), false);
 }
 
 /*******************************************************************************
@@ -1441,6 +1441,8 @@ void bta_size_read_cb(uint16_t conn_id, tGATT_STATUS status,
   srvc->size = *value;
   APPL_TRACE_DEBUG("%s size = %d", __func__, srvc->size);
 
+  tBTA_CSIP_CSET* cset = bta_csip_get_or_create_cset(srvc->set_id, true);
+  if (cset) cset->size = srvc->size;
   // Give callback only when its a first set member
   uint8_t totalDiscovered = bta_csip_get_coordinated_set(srvc->set_id).set_members.size();
   if (totalDiscovered == 1) {

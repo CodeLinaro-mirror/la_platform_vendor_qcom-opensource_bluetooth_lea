@@ -218,7 +218,7 @@ public class CsipClientProfile implements LocalBluetoothProfile {
        if(mService == null || mIsProfileReady == false) {
            Log.e(TAG, "startSetDiscovery:  mService = " + mService +
                " mIsProfileReady = " + mIsProfileReady);
-           return false;
+           return;
        }
 
         mService.startSetDiscovery(setId);
@@ -230,7 +230,7 @@ public class CsipClientProfile implements LocalBluetoothProfile {
        if(mService == null || mIsProfileReady == false) {
            Log.e(TAG, "stopSetDiscovery:  mService = " + mService +
                " mIsProfileReady = " + mIsProfileReady);
-           return false;
+           return;
        }
 
         mService.stopSetDiscovery(setId);
@@ -242,7 +242,7 @@ public class CsipClientProfile implements LocalBluetoothProfile {
         if(mService == null || mIsProfileReady == false) {
             Log.e(TAG, "getCoordinatedSet:  mService = " + mService +
                 " mIsProfileReady = " + mIsProfileReady);
-            return false;
+            return null;
         }
 
         return mService.getCoordinatedSet(setId, true);
@@ -254,7 +254,7 @@ public class CsipClientProfile implements LocalBluetoothProfile {
        if(mService == null || mIsProfileReady == false) {
            Log.e(TAG, "getDiscoveredCoordinatedSets:  mService = " + mService +
                " mIsProfileReady = " + mIsProfileReady);
-           return false;
+           return null;
        }
 
        return mService.getDiscoveredCoordinatedSets(true);
@@ -278,7 +278,7 @@ public class CsipClientProfile implements LocalBluetoothProfile {
        if(mService == null || mIsProfileReady == false) {
            Log.e(TAG, "getRemoteDeviceSetId:  mService = " + mService +
                " mIsProfileReady = " + mIsProfileReady);
-           return false;
+           return BluetoothCsip.INVALID_SET_ID;
        }
 
        return mService.getRemoteDeviceSetId(device, null /*replace with C*@*S uuid*/, true);
