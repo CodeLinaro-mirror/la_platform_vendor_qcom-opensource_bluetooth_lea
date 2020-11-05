@@ -1,5 +1,8 @@
 filegroup {
     name: "bluetooth-apps-lea-srcs",
     srcs: [//"src/com/android/bluetooth/csipclient/*.java",
-           "src/com/android/bluetooth/bassclient/*.java"],
+           "src/com/android/bluetooth/bassclient/*.java",
+           "src/com/android/bluetooth/bms/*.java",
+           "src/com/android/bluetooth/cap/*.java",
+           "src/com/android/bluetooth/apm/*.java"],
 }

@@ -30,6 +30,8 @@
 #ifndef ANDROID_INCLUDE_BT_APM_H
 #define ANDROID_INCLUDE_BT_APM_H
 
+#define BT_APM_MODULE_ID "apm"
+
 #include <vector>
 
 #include <hardware/bluetooth.h>

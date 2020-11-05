@@ -95,7 +95,7 @@ using bluetooth::bap::pacs::CodecConfig;
 #define PRES_DELAY_20_MS    20
 #define PRES_DELAY_40_MS    40
 
-#define LEAUDIO_CONFIG_PATH "/data/misc/bluedroid/leaudio_configs.xml"
+#define LEAUDIO_CONFIG_PATH "/system_ext/etc/bluetooth/leaudio_configs.xml"
 using namespace std;
 
 // for storing codec config as it is read from xml

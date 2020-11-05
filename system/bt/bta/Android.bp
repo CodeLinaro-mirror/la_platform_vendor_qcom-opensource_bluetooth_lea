@@ -25,8 +25,12 @@ cc_defaults {
          "vendor/qcom/opensource/commonsys/system/bt/btif/include",
          "vendor/qcom/opensource/commonsys/system/bt/bta/include",
          "vendor/qcom/opensource/commonsys/system/bt/bta/sys",
+         "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt",
          "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt/bta/include",
          "vendor/qcom/opensource/commonsys/bluetooth_lea/vhal/include",
+        "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt/bta/bap",
+        "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt/btif/include",
+        "system/bt/common/"
     ],
     shared_libs: [
         "libcutils",
@@ -45,5 +49,12 @@ cc_library_static {
         "csip/bta_csip_api.cc",
         "csip/bta_csip_main.cc",
         "csip/bta_csip_utils.cc",
+        "bap/ascs_client.cc",
+        "bap/pacs_client.cc",
+        "bap/gattc_ops_queue.cc",
+        "bap/uclient_main.cc",
+        "bap/uclient_strm_mgr.cc",
+        "bap/uclient_strm_tracker.cc",
+        "bap/connected_iso.cc"
     ],
 }
