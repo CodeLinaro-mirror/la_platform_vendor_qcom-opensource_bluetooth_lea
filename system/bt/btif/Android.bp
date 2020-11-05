@@ -56,7 +56,8 @@ cc_library_static {
         "src/btif_bap_uclient.cc",
         "src/btif_bap_codec_utils.cc",
         "src/btif_tmap.cc",
-        "src/btif_apm.cc"
+        "src/btif_apm.cc",
+        "src/btif_vcp_controller.cc",
     ],
 }
 
