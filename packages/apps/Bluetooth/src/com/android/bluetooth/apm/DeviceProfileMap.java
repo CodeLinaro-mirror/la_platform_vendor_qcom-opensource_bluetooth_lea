@@ -305,6 +305,15 @@ public class DeviceProfileMap {
                     return mActiveProfileForCallAudio;
                 }
 
+                int mIsHapBREDRSupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.HAP_BREDR;
+                int mIsHapLESupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.HAP_LE;
+
+                if(mIsHapBREDRSupported != ApmConst.AudioProfiles.NONE) {
+                    return ApmConst.AudioProfiles.HAP_BREDR;
+                } else if (mIsHapLESupported != ApmConst.AudioProfiles.NONE) {
+                    return ApmConst.AudioProfiles.HAP_LE;
+                }
+
                 int mIsHFPSupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.HFP;
 
                 int mIsBAPSupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.BAP_CALL;
@@ -340,6 +349,15 @@ public class DeviceProfileMap {
                 if(mActiveProfileForMediaAudio != ApmConst.AudioProfiles.NONE) {
                     //active profile is set
                     return mActiveProfileForMediaAudio;
+                }
+
+                int mIsHapBREDRSupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.HAP_BREDR;
+                int mIsHapLESupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.HAP_LE;
+
+                if(mIsHapBREDRSupported != ApmConst.AudioProfiles.NONE) {
+                    return ApmConst.AudioProfiles.HAP_BREDR;
+                } else if (mIsHapLESupported != ApmConst.AudioProfiles.NONE) {
+                    return ApmConst.AudioProfiles.HAP_LE;
                 }
 
                 int mIsA2DPSupported = mSupportedProfileBitMap & ApmConst.AudioProfiles.A2DP;
