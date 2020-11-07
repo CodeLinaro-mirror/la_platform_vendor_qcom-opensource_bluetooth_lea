@@ -292,6 +292,8 @@ bool StreamTracker::HandleInternalDisconnect() {
 
   std::vector<StreamType> streams;
 
+  LOG(WARNING) << __func__;
+
   int cur_state = StateId();
   switch(cur_state) {
     case StreamTracker::kStateConnecting: {
@@ -1420,7 +1422,7 @@ bool StreamTracker::StateStarting::CheckAndUpdateStreamingState() {
   for (auto i = all_trackers->begin(); i != all_trackers->end();i++) {
     UcastAudioStream *stream = audio_strms->FindByAseId((*i)->ase_id);
     if(stream->ase_state == ascs::ASE_STATE_STREAMING &&
-       stream->cis_state == CisState::STREAMING) {
+       stream->cis_state == CisState::ESTABLISHED) {
       num_strms_in_streaming++;
     }
   }
@@ -1540,11 +1542,7 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
         break;
       }
 
-      // find out the stream for the given ase id
-      uint8_t ase_id = ascs->ase_params.ase_id;
       UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
-
-      UcastAudioStream *stream = audio_strms->FindByAseId(ase_id);
 
       if (ascs->ase_params.ase_state == ascs::ASE_STATE_ENABLING) {
         // change the connection state to ENABLING
@@ -1588,35 +1586,14 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
         }
 
       } else if (ascs->ase_params.ase_state == ascs::ASE_STATE_STREAMING) {
-        // set up the data path
-        // check stream direction
-        if(stream->direction & cis::DIR_TO_AIR) {
-          CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-          if(stream->cis_state == CisState::ESTABLISHED) {
-            LOG(WARNING) << __func__  << " going for setup data path ";
-
-            IsoHciStatus status = cis_intf->SetupDataPath(stream->cig_id,
-                                                          stream->cis_id,
-                                                          cis::DIR_TO_AIR,
-                                                          0x01);// vendor path
-            if( status == IsoHciStatus::ISO_HCI_SUCCESS) {
-              stream->cis_state = CisState::STREAMING;
-            } else if (status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-              // change the connection state to CIS setup issued
-              stream->cis_pending_cmd = CisPendingCmd::CIS_SETUP_DATAPATH_ISSUED;
-            } else {
-              LOG(WARNING) << __func__  << "CIS setup Failed";
-            }
-          } else {
-            LOG(ERROR) << __func__  << " streaming notify with out CIS ";
-          }
-        }
         CheckAndUpdateStreamingState();
 
       } else if(ascs->ase_params.ase_state == ascs::ASE_STATE_RELEASING) {
         tracker_.HandleRemoteDisconnect(ASCS_ASE_STATE_EVT, p_data, StateId());
+
       } else if(ascs->ase_params.ase_state == ascs::ASE_STATE_DISABLING) {
         tracker_.HandleRemoteStop(ASCS_ASE_STATE_EVT, p_data, StateId());
+
       }
     } break;
     case CIS_STATE_EVT: { // state with streaming
@@ -1640,38 +1617,6 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-          LOG(WARNING) << __func__  << " going for setup data path for RX ";
-          IsoHciStatus status = cis_intf->SetupDataPath(stream->cig_id,
-                                                        stream->cis_id,
-                                                        cis::DIR_FROM_AIR,
-                                                        0x01); // vendor path
-          if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-            stream->cis_state = CisState::STREAMING;
-          } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-            // change the connection state to CIS setup issued
-            stream->cis_pending_cmd = CisPendingCmd::CIS_SETUP_DATAPATH_ISSUED;
-          } else {
-            LOG(WARNING) << __func__  << "CIS setup Failed";
-            stream->cis_state = data->state;
-          }
-        }
-
-        if(data->direction & cis::DIR_TO_AIR) {
-          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                     (data->cig_id, data->cis_id,
-                                      cis::DIR_TO_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
-        }
-      } else if(data->state == CisState::STREAMING) {
-        // check if it for RX send Receiver start ready
-        // findout the ASE here using cig id, cis id, direction
-        if(data->direction & cis::DIR_FROM_AIR) {
-          // send the Receiver start ready here
-          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                                 (data->cig_id, data->cis_id,
-                                                 cis::DIR_FROM_AIR);
           AscsClient *ascs_client = strm_mgr_->GetAscsClient();
           AseStartReadyOp start_ready_op = {
                                             .ase_id = stream->ase_id
@@ -1685,17 +1630,15 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
         }
 
         if(data->direction & cis::DIR_TO_AIR) {
-          // for this stream complete stream start procedure is completed
-          // mark overall state as streaming
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                                 (data->cig_id, data->cis_id,
-                                                 cis::DIR_TO_AIR);
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_TO_AIR);
           stream->cis_state = data->state;
           stream->cis_pending_cmd = CisPendingCmd::NONE;
-          stream->overall_state = StreamTracker::kStateStreaming;
         }
 
         CheckAndUpdateStreamingState();
+
       } else {  // transient states
         UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                    (data->cig_id, data->cis_id,
@@ -1828,25 +1771,6 @@ bool StreamTracker::StateStopping::TerminateCis(UcastAudioStream *stream) {
   return true;
 }
 
-bool StreamTracker::StateStopping::RemoveDataPath(UcastAudioStream *stream) {
-  CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-  if(stream->cis_state == CisState::STREAMING) {
-    LOG(WARNING) << __func__  << " going for CIS remove datapath ";
-    IsoHciStatus status = cis_intf->RemoveDataPath(stream->cig_id,
-                                                   stream->cis_id,
-                                                   stream->direction);
-    if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-      stream->cis_pending_cmd = CisPendingCmd::NONE;
-      stream->cis_state = CisState::ESTABLISHED;
-    } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-      stream->cis_pending_cmd = CisPendingCmd::CIS_RMV_DATAPATH_ISSUED;
-    } else {
-      LOG(WARNING) << __func__  << "CIS remove datapath Failed";
-    }
-  }
-  return true;
-}
-
 bool StreamTracker::StateStopping::CheckAndUpdateStoppedState() {
   //  to check for all internal trackers are moved to
   // cis destroyed state then update the callback
@@ -1919,11 +1843,23 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
       UcastAudioStream *stream = audio_strms->FindByAseId(ase_id);
 
       if(ascs->ase_params.ase_state == ascs::ASE_STATE_DISABLING) {
-        RemoveDataPath(stream);
+       if(stream->direction & cis::DIR_FROM_AIR) {
+          LOG(WARNING) << __func__  << " sending Stop Ready ";
+          AscsClient *ascs_client = strm_mgr_->GetAscsClient();
+          AseStopReadyOp stop_ready_op = {
+                                .ase_id = stream->ase_id
+          };
+          std::vector<AseStopReadyOp> ase_ops;
+          ase_ops.push_back(stop_ready_op);
+          ascs_client->StopReady(0x01, strm_mgr_->GetAddress(), ase_ops);
+          stream->ase_pending_cmd = AscsPendingCmd::STOP_READY_ISSUED;
+        } else {
+          stream->ase_pending_cmd = AscsPendingCmd::NONE;
+        }
 
       } else if(ascs->ase_params.ase_state == ascs::ASE_STATE_QOS_CONFIGURED) {
 
-        RemoveDataPath(stream);
+        stream->ase_pending_cmd = AscsPendingCmd::NONE;
         // stopped state then issue CIS disconnect
         TerminateCis(stream);
         CheckAndUpdateStoppedState();
@@ -1943,43 +1879,31 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
         LOG(WARNING) << __func__  << "Not intended for this tracker";
         break;
       }
-
       if(data->state == CisState::ESTABLISHED) {
-       if(data->direction & cis::DIR_FROM_AIR) {
-          // setup the datapath for RX
+        if(data->direction & cis::DIR_FROM_AIR) {
           // find out the stream here
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          LOG(WARNING) << __func__  << " sending Stop Ready ";
-          AscsClient *ascs_client = strm_mgr_->GetAscsClient();
-          AseStopReadyOp stop_ready_op = {
-                                .ase_id = stream->ase_id
-          };
-          std::vector<AseStopReadyOp> ase_ops;
-          ase_ops.push_back(stop_ready_op);
-          ascs_client->StopReady(0x01, strm_mgr_->GetAddress(), ase_ops);
           stream->cis_state = data->state;
           stream->cis_pending_cmd = CisPendingCmd::NONE;
-          stream->ase_pending_cmd = AscsPendingCmd::STOP_READY_ISSUED;
-
-          // Check if CIS disconnect can be issued for this stream
           TerminateCis(stream);
+          CheckAndUpdateStoppedState();
         }
 
         if(data->direction & cis::DIR_TO_AIR) {
+          // find out the stream here
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_TO_AIR);
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
           stream->cis_state = data->state;
-          // Check if CIS disconnect can be issued for this stream
+          stream->cis_pending_cmd = CisPendingCmd::NONE;
           TerminateCis(stream);
+          CheckAndUpdateStoppedState();
         }
 
       } else if(data->state == CisState::READY) {
         if(data->direction & cis::DIR_FROM_AIR) {
-          // setup the datapath for RX
           // find out the stream here
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
@@ -1996,10 +1920,19 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
         }
         CheckAndUpdateStoppedState();
       } else {  // transient states
-        UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                   (data->cig_id, data->cis_id,
-                                    data->direction);
-        if(stream) stream->cis_state = data->state;
+        if(data->direction & cis::DIR_FROM_AIR) {
+          // find out the stream here
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_FROM_AIR);
+          stream->cis_state = data->state;
+        }
+        if(data->direction & cis::DIR_TO_AIR) {
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_TO_AIR);
+          stream->cis_state = data->state;
+        }
       }
     } break;
     default:
@@ -2095,9 +2028,19 @@ void StreamTracker::StateDisconnecting::OnEnter() {
 
 void StreamTracker::StateDisconnecting::ContinueDisconnection
                                 (UcastAudioStream *stream) {
-      // check for previous state
+
+  // check ase state, return if state is not releasing or
+  if(stream->ase_state != ascs::ASE_STATE_IDLE &&
+     stream->ase_state != ascs::ASE_STATE_CODEC_CONFIGURED &&
+     stream->ase_state != ascs::ASE_STATE_RELEASING) {
+    LOG(WARNING) << __func__  << "Return as ASE is not moved to right state";
+    return;
+  }
+
   CisInterface *cis_intf = strm_mgr_->GetCisInterface();
   uint32_t prev_state = tracker_.PreviousStateId();
+
+  // check for previous state
   if(prev_state == StreamTracker::kStateConnecting ||
      prev_state == StreamTracker::kStateReconfiguring ||
      prev_state == StreamTracker::kStateConnected) {
@@ -2121,21 +2064,7 @@ void StreamTracker::StateDisconnecting::ContinueDisconnection
       return;
     }
 
-    if(stream->cis_state == CisState::STREAMING) {
-      LOG(WARNING) << __func__  << " going for remove data path ";
-      IsoHciStatus status = cis_intf->RemoveDataPath(stream->cig_id,
-                                                     stream->cis_id,
-                                                     stream->direction);
-      if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-        stream->cis_state = CisState::ESTABLISHED;
-        stream->cis_pending_cmd = CisPendingCmd::NONE;
-      } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-        stream->cis_pending_cmd = CisPendingCmd::CIG_REMOVE_ISSUED;
-      } else {
-        LOG(WARNING) << __func__  << "CIG remove data Failed";
-      }
-
-    } else if(stream->cis_state == CisState::ESTABLISHED) {
+    if(stream->cis_state == CisState::ESTABLISHED) {
       LOG(WARNING) << __func__  << " going for CIS disconnect ";
       IsoHciStatus status = cis_intf->DisconnectCis(stream->cig_id,
                                                     stream->cis_id,
@@ -2183,7 +2112,10 @@ bool StreamTracker::StateDisconnecting::CheckAndUpdateDisconnectedState() {
     }
   }
 
-  if(pending_cmds) return false;
+  if(pending_cmds) {
+    LOG(WARNING) << __func__  << " Pending ASCS/CIS cmds present ";
+    return false;
+  }
 
   TerminateGattConnection();
 
@@ -2191,6 +2123,7 @@ bool StreamTracker::StateDisconnecting::CheckAndUpdateDisconnectedState() {
   GattPendingData *gatt_pending_data = strm_mgr_->GetGattPendingData();
   if(gatt_pending_data->ascs_pending_cmd != GattPendingCmd::NONE ||
      gatt_pending_data->pacs_pending_cmd != GattPendingCmd::NONE) {
+    LOG(WARNING) << __func__  << " Pending Gatt disc present ";
     return false;
   }
 
@@ -2350,6 +2283,7 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
         } else {
           stream->ase_pending_cmd = AscsPendingCmd::NONE;
           stream->overall_state = StreamTracker::kStateIdle;
+          ContinueDisconnection(stream);
           CheckAndUpdateDisconnectedState();
         }
       } else if(ascs->ase_params.ase_state == ascs::ASE_STATE_IDLE) {
@@ -2357,6 +2291,7 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
         // CIG state is idle if so update it as streams are disconnected
         stream->ase_pending_cmd = AscsPendingCmd::NONE;
         stream->overall_state = StreamTracker::kStateIdle;
+        ContinueDisconnection(stream);
         CheckAndUpdateDisconnectedState();
       }
     } break;
@@ -2380,21 +2315,7 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
 
           // check if this is a CIG created event due to CIG create
           // issued during connecting state
-          if((tracker_.PreviousStateId() == StreamTracker::kStateConnecting ||
-             tracker_.PreviousStateId() == StreamTracker::kStateReconfiguring)&&
-            stream->cis_pending_cmd == CisPendingCmd::CIG_CREATE_ISSUED) {
-            CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-            IsoHciStatus status = cis_intf->RemoveCig(strm_mgr_->GetAddress(),
-                                                      stream->cig_id);
-            if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-              stream->cig_state = CigState::INVALID;
-              stream->cis_state = CisState::INVALID;
-              stream->cis_pending_cmd = CisPendingCmd::NONE;
-            } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-              stream->cis_pending_cmd = CisPendingCmd::CIG_REMOVE_ISSUED;
-              stream->cig_state = data->state;
-            }
-          }
+          ContinueDisconnection(stream);
         }
         CheckAndUpdateDisconnectedState();
 
@@ -2419,55 +2340,48 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
         break;
       }
 
-      // go for CIS destroy or remove data path based on CIS state
+      // go for CIS destroy or CIG removal based on CIS state
       if(data->state == CisState::ESTABLISHED) {
-        UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                   (data->cig_id, data->cis_id,
-                                    data->direction);
-        CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-        stream->cis_state = data->state;
-        LOG(WARNING) << __func__  << " going for CIS disconnect ";
-        IsoHciStatus status = cis_intf->DisconnectCis(stream->cig_id,
-                                                      stream->cis_id,
-                                                      stream->direction);
-        if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
-          stream->cis_state = CisState::READY;
-        } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
+
+        if(data->direction & cis::DIR_TO_AIR) {
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_TO_AIR);
+
           stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::CIS_DESTROY_ISSUED;
-        }
-      } else if(data->state == CisState::STREAMING) {
-        UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                   (data->cig_id, data->cis_id,
-                                    data->direction);
-        CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-        stream->cis_state = data->state;
-        LOG(WARNING) << __func__  << " going for remove data path ";
-        IsoHciStatus status = cis_intf->RemoveDataPath(stream->cig_id,
-                                                       stream->cis_id,
-                                                       stream->direction);
-        if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-          stream->cis_state = CisState::ESTABLISHED;
           stream->cis_pending_cmd = CisPendingCmd::NONE;
-        } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-          stream->cis_pending_cmd = CisPendingCmd::CIG_REMOVE_ISSUED;
+          ContinueDisconnection(stream);
+        }
+
+        if(data->direction & cis::DIR_FROM_AIR) {
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_FROM_AIR);
+
+          stream->cis_state = data->state;
+          stream->cis_pending_cmd = CisPendingCmd::NONE;
+          ContinueDisconnection(stream);
         }
 
       } else if(data->state == CisState::READY) {
-        UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
-                                   (data->cig_id, data->cis_id,
-                                    data->direction);
-        stream->cis_state = data->state;
-        CisInterface *cis_intf = strm_mgr_->GetCisInterface();
-        IsoHciStatus status = cis_intf->RemoveCig(strm_mgr_->GetAddress(),
-                                                 stream->cig_id);
-        if(status == IsoHciStatus::ISO_HCI_SUCCESS) {
-          stream->cig_state = CigState::INVALID;
-          stream->cis_state = CisState::INVALID;
+        if(data->direction & cis::DIR_TO_AIR) {
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_TO_AIR);
+
+          stream->cis_state = data->state;
           stream->cis_pending_cmd = CisPendingCmd::NONE;
-        } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
-          stream->cis_pending_cmd = CisPendingCmd::CIG_REMOVE_ISSUED;
+          ContinueDisconnection(stream);
+        }
+
+        if(data->direction & cis::DIR_FROM_AIR) {
+          UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
+                                     (data->cig_id, data->cis_id,
+                                      cis::DIR_FROM_AIR);
+
+          stream->cis_state = data->state;
+          stream->cis_pending_cmd = CisPendingCmd::NONE;
+          ContinueDisconnection(stream);
         }
         CheckAndUpdateDisconnectedState();
       }

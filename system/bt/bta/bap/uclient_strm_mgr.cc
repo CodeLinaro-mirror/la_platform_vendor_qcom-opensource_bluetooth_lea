@@ -40,14 +40,14 @@ using bluetooth::bap::ucast::UstreamManagers;
 using bluetooth::bap::ucast::UstreamManager;
 
 StreamContext *StreamContexts::FindByType(StreamType stream_type) {
-  auto iter = std::find_if(StreamContexts.begin(), StreamContexts.end(),
+  auto iter = std::find_if(strm_contexts.begin(), strm_contexts.end(),
                        [&stream_type](StreamContext *context) {
                        return ((context->stream_type.type == stream_type.type)
                             && (context->stream_type.direction ==
                                 stream_type.direction));
                        });
 
-  if (iter == StreamContexts.end()) {
+  if (iter == strm_contexts.end()) {
     return nullptr;
   } else {
     return (*iter);
@@ -55,16 +55,16 @@ StreamContext *StreamContexts::FindByType(StreamType stream_type) {
 }
 
 StreamContext *StreamContexts::FindOrAddByType(StreamType stream_type) {
-  auto iter = std::find_if(StreamContexts.begin(), StreamContexts.end(),
+  auto iter = std::find_if(strm_contexts.begin(), strm_contexts.end(),
                        [&stream_type](StreamContext *context) {
                        return ((context->stream_type.type == stream_type.type) &&
                                (context->stream_type.direction ==
                                 stream_type.direction));
                        });
 
-  if (iter == StreamContexts.end()) {
+  if (iter == strm_contexts.end()) {
     StreamContext *context = new StreamContext(stream_type);
-    StreamContexts.push_back(context);
+    strm_contexts.push_back(context);
     return context;
   } else {
     return (*iter);
@@ -72,11 +72,11 @@ StreamContext *StreamContexts::FindOrAddByType(StreamType stream_type) {
 }
 
 void StreamContexts::Remove(StreamType stream_type) {
-  for (auto it = StreamContexts.begin(); it != StreamContexts.end();) {
+  for (auto it = strm_contexts.begin(); it != strm_contexts.end();) {
     if (((*it)->stream_type.type = stream_type.type) &&
         ((*it)->stream_type.direction = stream_type.direction)) {
       delete(*it);
-      it = StreamContexts.erase(it);
+      it = strm_contexts.erase(it);
     } else {
       it++;
     }
@@ -89,12 +89,12 @@ bool StreamContexts::IsAseAttached(StreamType stream_type) {
 }
 
 StreamContext* StreamContexts::FindByAseId(uint16_t ase_id) {
-  auto iter = std::find_if(StreamContexts.begin(), StreamContexts.end(),
+  auto iter = std::find_if(strm_contexts.begin(), strm_contexts.end(),
                        [&ase_id](StreamContext *context) {
                        return (context->ase_id == ase_id);
                        });
 
-  if (iter == StreamContexts.end()) {
+  if (iter == strm_contexts.end()) {
     return nullptr;
   } else {
     return (*iter);
@@ -313,6 +313,7 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
                                            StreamTracker::kStateDisconnecting,
                                            StreamTracker::kStateStarting,
                                            StreamTracker::kStateStopping };
+  StreamContexts *contexts = GetStreamContexts();
 
   switch (event) {
 
@@ -321,35 +322,63 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
       std::vector<StreamConnect> conn_streams = evt_data->streams;
       LOG(WARNING) << __func__  << " size " << conn_streams.size();
 
+      for (auto it = conn_streams.begin(); it != conn_streams.end();) {
+        StreamContext *context = contexts->FindOrAddByType(it->stream_type);
+        if(context && context->stream_state != StreamState::DISCONNECTED) {
+          LOG(WARNING) << __func__  << " Stream is not in disconnected state";
+          it = conn_streams.erase(it);
+        } else {
+          it++;
+        }
+      }
+
+      if(!conn_streams.size()) {
+        LOG(ERROR) << __func__  << " All streams are not in disconnected state";
+        break;
+      }
+
       // validate the combinations media Tx or voice TX|RX
       StreamTracker *tracker = stream_trackers.FindOrAddByType(
                             StreamTracker::kStateIdle,
                             this, &conn_streams, nullptr, nullptr,
                             StreamControlType::Connect);
-      LOG(WARNING) << __func__  << " tracker";
 
       if(tracker) {
         tracker->Start();
-        LOG(WARNING) << __func__  << " ProcessEvent";
+        LOG(WARNING) << __func__  << " ProcessEvent ";
         tracker->ProcessEvent(event, p_data);
       }
     } break;
 
     case BAP_DISCONNECT_REQ_EVT: {
       BapDisconnect *evt_data = (BapDisconnect *) p_data;
-      std::vector<StreamType> streams = evt_data->streams;
+      std::vector<StreamType> disc_streams = evt_data->streams;
 
+      for (auto it = disc_streams.begin(); it != disc_streams.end();) {
+        StreamContext *context = contexts->FindOrAddByType(*it);
+        if(!context || context->stream_state == StreamState::DISCONNECTED) {
+          LOG(WARNING) << __func__  << " Stream is already disconnected";
+          it = disc_streams.erase(it);
+        } else {
+          it++;
+        }
+      }
+
+      if(!disc_streams.size()) {
+        LOG(ERROR) << __func__  << " All streams are already disconnected";
+        break;
+      }
       // check the first entry's stream type and direction
-      StreamType strm_type = streams.at(0);
+      StreamType strm_type = disc_streams.at(0);
       UcastAudioStreams *audio_strms = GetAudioStreams();
       UcastAudioStream *audio_stream = audio_strms->FindByStreamType(
                                strm_type.type, strm_type.direction);
 
-      LOG(WARNING) << __func__  << " size " << streams.size();
+      LOG(WARNING) << __func__  << " size " << disc_streams.size();
 
       // validate the combinations media Tx or voice TX|RX
       StreamTracker *tracker = stream_trackers.FindByStreamsType(
-                                                      &streams);
+                                                      &disc_streams);
 
       // check if all streams disconnection or subset of streams
       // create the new tracker
@@ -360,7 +389,7 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
         }
         StreamTracker *tracker = stream_trackers.FindOrAddByType(
                             state,
-                            this, nullptr, nullptr, &streams,
+                            this, nullptr, nullptr, &disc_streams,
                             StreamControlType::Disconnect);
         tracker->Start();
         tracker->ProcessEvent(event, p_data);
@@ -371,17 +400,32 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
 
     case BAP_START_REQ_EVT: {
       BapStart *evt_data = (BapStart *) p_data;
-      std::vector<StreamType> streams = evt_data->streams;
-      LOG(WARNING) << __func__  << " size " << streams.size();
+      std::vector<StreamType> start_streams = evt_data->streams;
+      LOG(WARNING) << __func__  << " size " << start_streams.size();
+
+      for (auto it = start_streams.begin(); it != start_streams.end();) {
+        StreamContext *context = contexts->FindOrAddByType(*it);
+        if(!context || context->stream_state != StreamState::CONNECTED) {
+          LOG(WARNING) << __func__  << " Stream is not in connected state";
+          it = start_streams.erase(it);
+        } else {
+          it++;
+        }
+      }
+
+      if(!start_streams.size()) {
+        LOG(WARNING) << __func__  << " Not eligible for stream start";
+        break;
+      }
 
       // validate the combinations media Tx or voice TX|RX
       StreamTracker *tracker = stream_trackers.FindByStreamsType(
-                                                      &streams);
+                                                      &start_streams);
       // create new tracker
       if(tracker == nullptr) {
         StreamTracker *tracker = stream_trackers.FindOrAddByType(
           StreamTracker::kStateConnected,
-          this, nullptr, nullptr, &streams,
+          this, nullptr, nullptr, &start_streams,
           StreamControlType::Start);
         tracker->Start();
         tracker->ProcessEvent(event, p_data);
@@ -392,17 +436,33 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
 
     case BAP_STOP_REQ_EVT: {
       BapStop *evt_data = (BapStop *) p_data;
-      std::vector<StreamType> streams = evt_data->streams;
-      LOG(WARNING) << __func__  << " size " << streams.size();
+      std::vector<StreamType> stop_streams = evt_data->streams;
+      LOG(WARNING) << __func__  << " size " << stop_streams.size();
+
+      for (auto it = stop_streams.begin(); it != stop_streams.end();) {
+        StreamContext *context = contexts->FindOrAddByType(*it);
+        if(!context || (context->stream_state != StreamState::STREAMING &&
+                       context->stream_state != StreamState::STARTING)) {
+          LOG(WARNING) << __func__  << " Stream is not in streaming state";
+          it = stop_streams.erase(it);
+        } else {
+          it++;
+        }
+      }
+
+      if(!stop_streams.size()) {
+        LOG(WARNING) << __func__  << " Not eligible for stream stop";
+        break;
+      }
 
       StreamTracker *tracker = stream_trackers.FindByStreamsType(
-                                                      &streams);
+                                                      &stop_streams);
       // create the new tracker
       if(tracker == nullptr) {
         // validate the combinations media Tx or voice TX|RX
         StreamTracker *tracker = stream_trackers.FindOrAddByType(
                               StreamTracker::kStateStreaming,
-                              this, nullptr, nullptr, &streams,
+                              this, nullptr, nullptr, &stop_streams,
                               StreamControlType::Stop);
         tracker->Start();
         tracker->ProcessEvent(event, p_data);
@@ -415,6 +475,21 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
       BapReconfig *evt_data = (BapReconfig *) p_data;
       std::vector<StreamReconfig> reconf_streams = evt_data->streams;
       std::vector<StreamType> streams;
+
+      for (auto it = reconf_streams.begin(); it != reconf_streams.end();) {
+        StreamContext *context = contexts->FindOrAddByType(it->stream_type);
+        if(!context || context->stream_state != StreamState::CONNECTED) {
+          LOG(WARNING) << __func__  << " Stream is not in Connected state";
+          it = reconf_streams.erase(it);
+        } else {
+          it++;
+        }
+      }
+
+      if(!reconf_streams.size()) {
+        LOG(WARNING) << __func__  << " All streams are not connected";
+        break;
+      }
 
       for (auto it = reconf_streams.begin();
                            it != reconf_streams.end(); it++) {
@@ -443,7 +518,40 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
     case PACS_CONNECTION_STATE_EVT: {
       PacsConnectionState *pacs_state =  (PacsConnectionState *) p_data;
       UpdatePacsState(pacs_state->state);
-      PushEventToTracker(event, p_data, &transient_state_ids);
+      int state = StreamTracker::kStateIdle;
+      if(PushEventToTracker(event, p_data, &transient_state_ids)) {
+        break;
+      } else {
+        UcastAudioStreams *audio_strms = GetAudioStreams();
+        std::vector<UcastAudioStream *> *strms_list =
+                                         audio_strms->GetAllStreams();
+
+        std::vector<StreamType> streams;
+
+        for (auto it = strms_list->begin(); it != strms_list->end(); it++) {
+          StreamType type =
+                            {.type = (*it)->audio_context,
+                             .direction = (*it)->direction
+                            };
+          streams.push_back(type);
+          state = (*it)->overall_state;
+        }
+
+        StreamTracker *tracker = stream_trackers.FindByStreamsType(
+                                                        &streams);
+        // create the new tracker
+        if(tracker == nullptr) {
+          // validate the combinations media Tx or voice TX|RX
+          StreamTracker *tracker = stream_trackers.FindOrAddByType(
+                                state,
+                                this, nullptr, nullptr, &streams,
+                                StreamControlType::Disconnect);
+          tracker->Start();
+          tracker->ProcessEvent(event, p_data);
+        } else {
+          tracker->ProcessEvent(event, p_data);
+        }
+      }
     } break;
 
     case PACS_AUDIO_CONTEXT_RES_EVT: {

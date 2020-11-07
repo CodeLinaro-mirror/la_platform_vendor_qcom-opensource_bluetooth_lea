@@ -48,10 +48,7 @@ enum class CisState {
   READY,
   DESTROYING,
   ESTABLISHING,
-  ESTABLISHED,
-  STARTING,
-  STREAMING,
-  STOPPING,
+  ESTABLISHED
 };
 
 enum class CigState {

@@ -96,14 +96,36 @@ struct DataPathNode {
 class CisStateMachine : public bluetooth::common::StateMachine {
  public:
   enum {
-    kStateReady,   //
+    kStateIdle,
+    kStateSettingDataPath,
+    kStateReady,
+    kStateEstablishing,
     kStateDestroying,
-    kStateEstablishing,  //
-    kStateEstablished,  //
-    kStateStarting,  //
-    kStateStreaming,  //
-    kStateStopping,  //
-    kStateBiDirStreaming,  //
+    kStateEstablished,
+  };
+
+  class StateIdle : public State {
+   public:
+    StateIdle(CisStateMachine& sm)
+        : State(sm, kStateIdle), cis_(sm.GetCis()) {}
+    void OnEnter() override;
+    void OnExit() override;
+    bool ProcessEvent(uint32_t event, void* p_data) override;
+
+   private:
+    CIS &cis_;
+  };
+
+  class StateSettingDataPath : public State {
+   public:
+    StateSettingDataPath(CisStateMachine& sm)
+        : State(sm, kStateSettingDataPath), cis_(sm.GetCis()) {}
+    void OnEnter() override;
+    void OnExit() override;
+    bool ProcessEvent(uint32_t event, void* p_data) override;
+
+   private:
+    CIS &cis_;
   };
 
   class StateReady : public State {
@@ -154,103 +176,48 @@ class CisStateMachine : public bluetooth::common::StateMachine {
     CIS &cis_;
   };
 
-  class StateStarting : public State {
-   public:
-    StateStarting(CisStateMachine& sm)
-        : State(sm, kStateStarting), cis_(sm.GetCis()) {}
-    void OnEnter() override;
-    void OnExit() override;
-    bool ProcessEvent(uint32_t event, void* p_data) override;
-
-   private:
-    CIS &cis_;
-  };
-
-  class StateStreaming : public State {
-   public:
-    StateStreaming(CisStateMachine& sm)
-        : State(sm, kStateStreaming), cis_(sm.GetCis()) {}
-    void OnEnter() override;
-    void OnExit() override;
-    bool ProcessEvent(uint32_t event, void* p_data) override;
-
-   private:
-    CIS &cis_;
-  };
-
-  class StateStopping : public State {
-   public:
-    StateStopping(CisStateMachine& sm)
-        : State(sm, kStateStopping), cis_(sm.GetCis()) {}
-    void OnEnter() override;
-    void OnExit() override;
-    bool ProcessEvent(uint32_t event, void* p_data) override;
-
-   private:
-    CIS &cis_;
-  };
-
-  class StateBiDirStreaming : public State {
-   public:
-    StateBiDirStreaming(CisStateMachine& sm)
-        : State(sm, kStateBiDirStreaming), cis_(sm.GetCis()) {}
-    void OnEnter() override;
-    void OnExit() override;
-    bool ProcessEvent(uint32_t event, void* p_data) override;
-
-   private:
-    CIS &cis_;
-  };
-
   CisStateMachine(CIS &cis) :
        cis(cis) {
+    state_idle_ = new StateIdle(*this);
+    state_setting_data_path_ = new StateSettingDataPath(*this);
     state_ready_ = new StateReady(*this);
     state_destroying_ = new StateDestroying(*this);
     state_establishing_ = new StateEstablishing(*this);
     state_established_ = new StateEstablished(*this);
-    state_starting_ = new StateStarting(*this);
-    state_streaming_ = new StateStreaming(*this);
-    state_stopping_ = new StateStopping(*this);
-    state_bidir_streaming_ = new StateBiDirStreaming(*this);
 
+    AddState(state_idle_);
+    AddState(state_setting_data_path_);
     AddState(state_ready_);
     AddState(state_destroying_);
     AddState(state_establishing_);
     AddState(state_established_);
-    AddState(state_starting_);
-    AddState(state_streaming_);
-    AddState(state_stopping_);
-    AddState(state_bidir_streaming_);
 
-    SetInitialState(state_ready_);
+    SetInitialState(state_idle_);
   }
 
   CIS  &GetCis() { return cis; }
 
  private:
   CIS &cis;
+  StateIdle *state_idle_;
+  StateSettingDataPath *state_setting_data_path_;
   StateReady *state_ready_;
   StateDestroying *state_destroying_;
   StateEstablishing *state_establishing_;
   StateEstablished *state_established_;
-  StateStarting *state_starting_;
-  StateStreaming *state_streaming_;
-  StateStopping *state_stopping_;
-  StateBiDirStreaming *state_bidir_streaming_;
 };
 
 struct CIS {
   uint8_t cig_id;
   uint8_t cis_id;
   uint16_t cis_handle;
-  bool to_air_streaming;
-  bool from_air_streaming;
+  bool to_air_setup_done;
+  bool from_air_setup_done;
   uint8_t datapath_status;
   uint8_t disc_direction;
   uint8_t direction; // input or output or both
   CisInterfaceCallbacks *cis_callback;
   RawAddress peer_bda;
-  //CISConfig &cis_config;
   CISConfig *cis_config;
   CisStateMachine cis_sm;
   CisState cis_state;
@@ -261,9 +228,9 @@ struct CIS {
       cig_id(cig_id), cis_id(cis_id), direction(direction),
       cis_callback(callback),
       cis_sm(*this) {
-      to_air_streaming = false;
-      from_air_streaming = false;
-    }
+      to_air_setup_done = false;
+      from_air_setup_done = false;
+  }
 };
 
 struct CreateCisNode {
@@ -289,14 +256,146 @@ static void hci_cis_create_callback (tBTM_BLE_CIS_ESTABLISHED_EVT_PARAM * param)
 static void hci_cis_setup_datapath_callback ( uint8_t status, uint16_t conn_handle);
 static void hci_cis_disconnect_callback (uint8_t status, uint16_t cis_handle,
                                          uint8_t reason);
-static void hci_cis_remove_datapath_callback (uint8_t status,
-                                              uint16_t conn_handle);
+
+void CisStateMachine::StateIdle::OnEnter() {
+  LOG(INFO) << "CIS State: Idle";
+}
+
+void CisStateMachine::StateIdle::OnExit() {
+
+}
+
+bool CisStateMachine::StateIdle::ProcessEvent(uint32_t event, void* p_data) {
+  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
+  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
+  bool cis_status = true;
+  switch (event) {
+    case SETUP_DATA_PATH_REQ: {
+      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
+      tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
+      p_params.conn_handle = cis_.cis_handle;
+      p_params.data_path_dir = data_path_info->data_path_direction >> 1;
+      p_params.data_path_id = data_path_info->data_path_id;
+      p_params.codec_id[0] = 0x06;
+      memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
+      memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
+      p_params.codec_config_length = 0x00;
+      p_params.codec_config = nullptr;
+      p_params.p_cb = &hci_cis_setup_datapath_callback;
+      if(BTM_BleSetIsoDataPath(&p_params) == HCI_SUCCESS) {
+        cis_.cis_sm.TransitionTo(CisStateMachine::kStateSettingDataPath);
+        DataPathNode node = {
+                             .type = SETUP_DATA_PATH_REQ,
+                             .setup_datapath = {
+                              .conn_handle =  cis_.cis_handle,
+                              .data_path_direction  =
+                                  data_path_info->data_path_direction,
+                              .data_path_id = data_path_info->data_path_id
+                             },
+                            };
+        cis_.datapath_queue.push_back(node);
+      }
+    } break;
+    default:
+      cis_status = false;
+      break;
+  }
+  return cis_status;
+}
+
+void CisStateMachine::StateSettingDataPath::OnEnter() {
+  LOG(INFO) << "CIS State: StateSettingDataPath";
+}
+
+void CisStateMachine::StateSettingDataPath::OnExit() {
+
+}
+
+bool CisStateMachine::StateSettingDataPath::ProcessEvent(uint32_t event,
+                                                         void* p_data) {
+  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
+  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
+  bool cis_status = true;
+  switch (event) {
+    case SETUP_DATA_PATH_REQ: {
+      // add them to the queue
+      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
+
+      DataPathNode node = {
+                           .type = SETUP_DATA_PATH_REQ,
+                           .setup_datapath = {
+                           .conn_handle =  cis_.cis_handle,
+                           .data_path_direction  =
+                                data_path_info->data_path_direction,
+                            .data_path_id = data_path_info->data_path_id
+                           }
+                          };
+
+      cis_.datapath_queue.push_back(node);
+    } break;
+    case SETUP_DATA_PATH_DONE_EVT: {
+      tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *param =
+                  (tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *) p_data;
+      cis_.datapath_status = param->status;
+
+      if(!cis_.datapath_queue.empty()) {
+        if(cis_.datapath_status == ISO_HCI_SUCCESS) {
+          DataPathNode node = cis_.datapath_queue.front();
+          if(node.type == SETUP_DATA_PATH_REQ) {
+            uint8_t direction = node.setup_datapath.data_path_direction;
+            if(direction == DIR_TO_AIR) {
+              cis_.to_air_setup_done = true;
+            } else if( direction == DIR_FROM_AIR) {
+              cis_.from_air_setup_done = true;
+            }
+          }
+        }
+        // remove the entry as it is processed
+        cis_.datapath_queue.pop_front();
+      }
+
+      // check if there are any more entries in queue now
+      // expect the queue entry to be of setup datapath only
+      if(!cis_.datapath_queue.empty()) {
+        DataPathNode node = cis_.datapath_queue.front();
+        if(node.type == SETUP_DATA_PATH_REQ) {
+          tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
+          p_params.conn_handle = node.setup_datapath.conn_handle;
+          p_params.data_path_dir = node.setup_datapath.data_path_direction >> 1;
+          p_params.data_path_id = node.setup_datapath.data_path_id;
+          p_params.codec_id[0] = 0x06;
+          memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
+          memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
+          p_params.codec_config_length = 0x00;
+          p_params.codec_config = nullptr;
+          p_params.p_cb = &hci_cis_setup_datapath_callback;
+          if(BTM_BleSetIsoDataPath(&p_params) != HCI_SUCCESS) {
+            LOG(ERROR) << "Setup Datapath Failed";
+            cis_.datapath_queue.pop_front();
+            cis_.cis_sm.TransitionTo(CisStateMachine::kStateReady);
+          }
+        } else {
+          LOG(ERROR) << "Unexpected entry";
+        }
+      } else {
+        cis_.cis_sm.TransitionTo(CisStateMachine::kStateReady);
+      }
+    } break;
+    default:
+      cis_status = false;
+      break;
+  }
+  return cis_status;
+}
+
 
 void CisStateMachine::StateReady::OnEnter() {
   LOG(INFO) << "CIS State: Ready";
   cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                     cis_.direction,
-                     CisState::READY);
+                                cis_.direction,
+                                CisState::READY);
 }
 
 void CisStateMachine::StateReady::OnExit() {
@@ -336,6 +435,9 @@ bool CisStateMachine::StateReady::ProcessEvent(uint32_t event, void* p_data) {
 
 void CisStateMachine::StateDestroying::OnEnter() {
   LOG(INFO) << "CIS State: StateDestroying";
+  cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
+                                cis_.direction,
+                                CisState::DESTROYING);
 }
 
 void CisStateMachine::StateDestroying::OnExit() {
@@ -368,6 +470,9 @@ bool CisStateMachine::StateDestroying::ProcessEvent(uint32_t event, void* p_data
 
 void CisStateMachine::StateEstablishing::OnEnter() {
   LOG(INFO) << "CIS State: StateEstablishing";
+  cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
+                                cis_.direction,
+                                CisState::ESTABLISHING);
 }
 
 void CisStateMachine::StateEstablishing::OnExit() {
@@ -406,58 +511,10 @@ bool CisStateMachine::StateEstablishing::ProcessEvent(uint32_t event,
 
 void CisStateMachine::StateEstablished::OnEnter() {
   LOG(INFO) << "CIS State: Established";
-  // pop out the first entry as it is processed now.
-  if(!cis_.datapath_queue.empty()) {
-    if(cis_.datapath_status == ISO_HCI_SUCCESS) {
-      DataPathNode node = cis_.datapath_queue.front();
-      if(node.type == REMOVE_DATA_PATH_REQ) {
-        uint8_t direction = node.rmv_datapath.data_path_direction;
-        if( direction == DIR_TO_AIR) {
-          cis_.to_air_streaming = false;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                  DIR_TO_AIR,
-                                  CisState::ESTABLISHED);
-        } else if( direction == DIR_FROM_AIR) {
-          cis_.from_air_streaming = false;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                  DIR_FROM_AIR,
-                                  CisState::ESTABLISHED);
-        }
-      }
-    }
-    cis_.datapath_queue.pop_front();
-  } else {
-    // state transition from Establishing to Established
-    cis_.disc_direction = cis_.direction;
-    cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                       cis_.direction,
-                       CisState::ESTABLISHED);
-  }
-
-  // expect the queue entry to be of setup datapath only
-  if(!cis_.datapath_queue.empty()) {
-    DataPathNode node = cis_.datapath_queue.front();
-    if(node.type == SETUP_DATA_PATH_REQ) {
-      tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
-      p_params.conn_handle = node.setup_datapath.conn_handle;
-      p_params.data_path_dir = node.setup_datapath.data_path_direction >> 1;
-      p_params.data_path_id = node.setup_datapath.data_path_id;
-      p_params.codec_id[0] = 0x06;
-      memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
-      memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
-      p_params.codec_config_length = 0x00;
-      p_params.codec_config = nullptr;
-      p_params.p_cb = &hci_cis_setup_datapath_callback;
-      if(BTM_BleSetIsoDataPath(&p_params) != HCI_SUCCESS) {
-        LOG(ERROR) << "Setup Datapath Failed";
-        cis_.datapath_queue.pop_front();
-      } else {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStarting);
-      }
-    } else {
-      LOG(ERROR) << "Unexpected entry";
-    }
-  }
+  cis_.disc_direction = cis_.direction;
+  cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
+                                cis_.direction,
+                                CisState::ESTABLISHED);
 }
 
 void CisStateMachine::StateEstablished::OnExit() {
@@ -469,398 +526,6 @@ bool CisStateMachine::StateEstablished::ProcessEvent(uint32_t event, void* p_dat
   LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
   LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
   switch (event) {
-    case SETUP_DATA_PATH_REQ: {
-      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
-      tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
-      p_params.conn_handle = cis_.cis_handle;
-      p_params.data_path_dir = data_path_info->data_path_direction >> 1;
-      p_params.data_path_id = data_path_info->data_path_id;
-      p_params.codec_id[0] = 0x06;
-      memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
-      memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
-      p_params.codec_config_length = 0x00;
-      p_params.codec_config = nullptr;
-      p_params.p_cb = &hci_cis_setup_datapath_callback;
-      if(BTM_BleSetIsoDataPath(&p_params) == HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStarting);
-        DataPathNode node = {
-                             .type = SETUP_DATA_PATH_REQ,
-                             .setup_datapath = {
-                              .conn_handle =  cis_.cis_handle,
-                              .data_path_direction  =
-                                  data_path_info->data_path_direction,
-                              .data_path_id = data_path_info->data_path_id
-                             },
-                            };
-        cis_.datapath_queue.push_back(node);
-      }
-    } break;
-    case CIS_DISCONNECT_REQ:
-      if(BTM_BleIsoCisDisconnect(cis_.cis_handle, 0x13 ,
-                                 &hci_cis_disconnect_callback) ==
-                                 HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateDestroying);
-      }
-      break;
-    default:
-      break;
-  }
-  return true;
-}
-
-void CisStateMachine::StateStarting::OnEnter() {
-  LOG(INFO) << "CIS State: Starting";
-}
-
-void CisStateMachine::StateStarting::OnExit() {
-
-}
-
-bool CisStateMachine::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
-  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
-  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
-  bool cis_status = true;
-  switch (event) {
-    case SETUP_DATA_PATH_DONE_EVT: {
-      tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *param =
-                  (tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *) p_data;
-      cis_.datapath_status = param->status;
-      if(cis_.cis_sm.PreviousStateId() == CisStateMachine::kStateEstablished) {
-        if(param->status != ISO_HCI_SUCCESS) {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateEstablished);
-        } else {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateStreaming);
-        }
-      } else if(cis_.cis_sm.PreviousStateId() ==
-                             CisStateMachine::kStateStreaming) {
-        if(param->status != ISO_HCI_SUCCESS) {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateStreaming);
-        } else {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateBiDirStreaming);
-        }
-      }
-    } break;
-    case SETUP_DATA_PATH_REQ: {  // add them to the queue
-      // TODO to add proper checks to reject the request
-      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
-
-      DataPathNode node = {
-                           .type = SETUP_DATA_PATH_REQ,
-                           .setup_datapath = {
-                           .conn_handle =  cis_.cis_handle,
-                           .data_path_direction  =
-                                data_path_info->data_path_direction,
-                            .data_path_id = data_path_info->data_path_id
-                           }
-                          };
-
-      cis_.datapath_queue.push_back(node);
-    } break;
-    case REMOVE_DATA_PATH_REQ: {
-      // TODO to add proper checks to reject the request
-      uint8_t  *direction = (uint8_t *) p_data;
-
-      DataPathNode node = {
-                           .type = REMOVE_DATA_PATH_REQ,
-                           .rmv_datapath = {
-                           .conn_handle =  cis_.cis_handle,
-                           .data_path_direction  = *direction
-                           }
-                          };
-      cis_.datapath_queue.push_back(node);
-    } break;
-    case CIS_DISCONNECT_REQ:
-      if(BTM_BleIsoCisDisconnect(cis_.cis_handle, 0x13 ,
-                                 &hci_cis_disconnect_callback) ==
-                                 HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateDestroying);
-      }
-      break;
-    default:
-      cis_status = false;
-      break;
-  }
-  return cis_status;
-}
-
-void CisStateMachine::StateStopping::OnEnter() {
-  LOG(INFO) << "CIS State: StateStopping";
-}
-
-void CisStateMachine::StateStopping::OnExit() {
-
-}
-
-bool CisStateMachine::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
-  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
-  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
-  bool cis_status = true;
-  switch (event) {
-    case REMOVE_DATA_PATH_DONE_EVT: {
-      tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *param =
-              (tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *) p_data;
-      cis_.datapath_status = param->status;
-      if(cis_.cis_sm.PreviousStateId() == CisStateMachine::kStateStreaming) {
-        if(param->status != ISO_HCI_SUCCESS) {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateStreaming);
-        } else {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateEstablished);
-        }
-      } else if(cis_.cis_sm.PreviousStateId() ==
-                  CisStateMachine::kStateBiDirStreaming) {
-        if(param->status != ISO_HCI_SUCCESS) {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateBiDirStreaming);
-        } else {
-          cis_.cis_sm.TransitionTo(CisStateMachine::kStateStreaming);
-        }
-      }
-    } break;
-    case SETUP_DATA_PATH_REQ: {  // add them to the queue
-      // TODO to add proper checks to reject the request
-      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
-
-      DataPathNode node = {
-                           .type = SETUP_DATA_PATH_REQ,
-                           .setup_datapath = {
-                           .conn_handle =  cis_.cis_handle,
-                           .data_path_direction  =
-                                data_path_info->data_path_direction,
-                            .data_path_id = data_path_info->data_path_id
-                           }
-                          };
-
-      cis_.datapath_queue.push_back(node);
-    } break;
-    case REMOVE_DATA_PATH_REQ: {
-      // TODO to add proper checks to reject the request
-      uint8_t  *direction = (uint8_t *) p_data;
-
-      DataPathNode node = {
-                           .type = REMOVE_DATA_PATH_REQ,
-                           .rmv_datapath = {
-                           .conn_handle =  cis_.cis_handle,
-                           .data_path_direction  = *direction
-                           }
-                          };
-      cis_.datapath_queue.push_back(node);
-    } break;
-    case CIS_DISCONNECT_REQ:
-      if(BTM_BleIsoCisDisconnect(cis_.cis_handle, 0x13 ,
-                                 &hci_cis_disconnect_callback) ==
-                                 HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateDestroying);
-      }
-      break;
-    default:
-      cis_status = false;
-      break;
-  }
-  return cis_status;
-}
-
-void CisStateMachine::StateStreaming::OnEnter() {
-  LOG(INFO) << "CIS State: Streaming";
-  // pop out the first entry as it is processed now.
-  if(!cis_.datapath_queue.empty()) {
-    if(cis_.datapath_status == ISO_HCI_SUCCESS) {
-      DataPathNode node = cis_.datapath_queue.front();
-      if(node.type == REMOVE_DATA_PATH_REQ) {
-        uint8_t direction = node.rmv_datapath.data_path_direction;
-        if( direction == DIR_TO_AIR) {
-          cis_.to_air_streaming = false;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                DIR_TO_AIR,
-                                CisState::ESTABLISHED);
-        } else if( direction == DIR_TO_AIR) {
-          cis_.from_air_streaming = false;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                DIR_FROM_AIR,
-                                CisState::ESTABLISHED);
-        }
-      } else if(node.type == SETUP_DATA_PATH_REQ) {
-        uint8_t direction = node.setup_datapath.data_path_direction;
-        if(direction == DIR_TO_AIR) {
-          cis_.to_air_streaming = true;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                DIR_TO_AIR,
-                                CisState::STREAMING);
-        } else if( direction == DIR_FROM_AIR) {
-          cis_.from_air_streaming = true;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                DIR_FROM_AIR,
-                                CisState::STREAMING);
-        }
-      }
-    }
-    cis_.datapath_queue.pop_front();
-  }
-  // expect the queue entry to be of setup or remove datapath only
-  if(!cis_.datapath_queue.empty()) {
-    DataPathNode node = cis_.datapath_queue.front();
-    if(node.type == SETUP_DATA_PATH_REQ) {
-      tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
-      p_params.conn_handle = node.setup_datapath.conn_handle;
-      p_params.data_path_dir = node.setup_datapath.data_path_direction >> 1;
-      p_params.data_path_id = node.setup_datapath.data_path_id;
-      p_params.codec_id[0] = 0x06;
-      memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
-      memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
-      p_params.codec_config_length = 0x00;
-      p_params.codec_config = nullptr;
-      p_params.p_cb = &hci_cis_setup_datapath_callback;
-      if(BTM_BleSetIsoDataPath(&p_params) != HCI_SUCCESS) {
-        LOG(ERROR) << "Setup Datapath Failed";
-        cis_.datapath_queue.pop_front();
-      } else {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStarting);
-      }
-    } else if(node.type == REMOVE_DATA_PATH_REQ) {
-      if(BTM_BleRemoveIsoDataPath(node.rmv_datapath.conn_handle,
-                  node.rmv_datapath.data_path_direction,
-                  &hci_cis_remove_datapath_callback) != HCI_SUCCESS) {
-        LOG(ERROR) << "Remove Datapath Failed";
-        cis_.datapath_queue.pop_front();
-      } else {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStopping);
-      }
-    } else {
-      LOG(ERROR) << "Unexpected entry";
-    }
-  }
-}
-
-void CisStateMachine::StateStreaming::OnExit() {
-
-}
-
-bool CisStateMachine::StateStreaming::ProcessEvent(uint32_t event,
-                                                   void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
-  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
-  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
-  switch (event) {
-    case SETUP_DATA_PATH_REQ: {
-      tIsoSetUpDataPath *data_path_info = (tIsoSetUpDataPath *) p_data;
-      tBTM_BLE_SET_ISO_DATA_PATH_PARAM p_params;
-      p_params.conn_handle = cis_.cis_handle;
-      p_params.data_path_dir = data_path_info->data_path_direction >> 1;
-      p_params.data_path_id = data_path_info->data_path_id;
-      p_params.codec_id[0] = 0x06;
-      memset(&p_params.codec_id[1], 0x00, sizeof(p_params.codec_id) - 1);
-      memset(&p_params.cont_delay, 0x00, sizeof(p_params.cont_delay));
-      p_params.codec_config_length = 0x00;
-      p_params.codec_config = nullptr;
-      p_params.p_cb = &hci_cis_setup_datapath_callback;
-      if(BTM_BleSetIsoDataPath(&p_params) == HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStarting);
-        DataPathNode node = {
-                             .type = SETUP_DATA_PATH_REQ,
-                             .setup_datapath = {
-                             .conn_handle =  cis_.cis_handle,
-                             .data_path_direction  =
-                                  data_path_info->data_path_direction,
-                              .data_path_id = data_path_info->data_path_id
-                             }
-                            };
-        cis_.datapath_queue.push_back(node);
-      }
-    } break;
-    case REMOVE_DATA_PATH_REQ: {
-      uint8_t direction = *((uint8_t *) p_data);
-      if(BTM_BleRemoveIsoDataPath(cis_.cis_handle, direction,
-                  &hci_cis_remove_datapath_callback) == HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStopping);
-        DataPathNode node = {
-                             .type = REMOVE_DATA_PATH_REQ,
-                             .rmv_datapath = {
-                             .conn_handle =  cis_.cis_handle,
-                             .data_path_direction = direction
-                             }
-                            };
-        cis_.datapath_queue.push_back(node);
-      }
-    } break;
-    case CIS_DISCONNECT_REQ:
-      if(BTM_BleIsoCisDisconnect(cis_.cis_handle, 0x13 ,
-                                 &hci_cis_disconnect_callback) ==
-                                 HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateDestroying);
-      }
-      break;
-    default:
-      break;
-  }
-  return true;
-}
-
-void CisStateMachine::StateBiDirStreaming::OnEnter() {
-  LOG(INFO) << "CIS State: BiDirStreaming";
-  // pop out the first entry as it is processed now.
-  if(!cis_.datapath_queue.empty()) {
-    if(cis_.datapath_status == ISO_HCI_SUCCESS) {
-      DataPathNode node = cis_.datapath_queue.front();
-      if(node.type == SETUP_DATA_PATH_REQ) {
-        uint8_t direction = node.setup_datapath.data_path_direction;
-        if(direction == DIR_TO_AIR) {
-          cis_.to_air_streaming = true;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                  DIR_TO_AIR,
-                                  CisState::STREAMING);
-        } else if( direction == DIR_FROM_AIR) {
-          cis_.from_air_streaming = true;
-          cis_.cis_callback->OnCisState(cis_.cig_id, cis_.cis_id,
-                                  DIR_FROM_AIR,
-                                  CisState::STREAMING);
-        }
-      }
-    }
-    cis_.datapath_queue.pop_front();
-  }
-  // expect the queue entry to be of remove datapath only
-  if(!cis_.datapath_queue.empty()) {
-    DataPathNode node = cis_.datapath_queue.front();
-    if(node.type == REMOVE_DATA_PATH_REQ) {
-      if(BTM_BleRemoveIsoDataPath(node.rmv_datapath.conn_handle,
-                  node.rmv_datapath.data_path_direction,
-                  &hci_cis_remove_datapath_callback) != HCI_SUCCESS) {
-        LOG(ERROR) << "Remove Datapath Failed";
-        cis_.datapath_queue.pop_front();
-      } else {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStopping);
-      }
-    } else {
-      LOG(ERROR) << "Unexpected entry";
-    }
-  }
-}
-
-void CisStateMachine::StateBiDirStreaming::OnExit() {
-
-}
-
-bool CisStateMachine::StateBiDirStreaming::ProcessEvent(uint32_t event,
-                                                        void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<cis_.cis_sm.StateId() <<" " <<loghex(event);
-  LOG(ERROR) <<__func__  << " cis id" << loghex(cis_.cis_id);
-  LOG(ERROR) <<__func__  << " cis handle" << loghex(cis_.cis_handle);
-  switch (event) {
-    case REMOVE_DATA_PATH_REQ: {
-      uint8_t direction = *((uint8_t *) p_data);
-      if(BTM_BleRemoveIsoDataPath(cis_.cis_handle, direction,
-                  &hci_cis_remove_datapath_callback) == HCI_SUCCESS) {
-        cis_.cis_sm.TransitionTo(CisStateMachine::kStateStopping);
-        DataPathNode node = {
-                             .type = REMOVE_DATA_PATH_REQ,
-                             .rmv_datapath = {
-                             .conn_handle =  cis_.cis_handle,
-                             .data_path_direction  = direction
-                             }
-                            };
-        cis_.datapath_queue.push_back(node);
-      }
-    } break;
     case CIS_DISCONNECT_REQ:
       if(BTM_BleIsoCisDisconnect(cis_.cis_handle, 0x13 ,
                                  &hci_cis_disconnect_callback) ==
@@ -998,6 +663,7 @@ class CisInterfaceImpl : public CisInterface {
         for (auto it = cig->cis_list.begin(); it != cig->cis_list.end();) {
           CIS *cis = it->second;
           cis->cis_config = &cis_configs[i];
+          cis->cis_sm.TransitionTo(CisStateMachine::kStateIdle);
           it++; i++;
         }
 
@@ -1024,9 +690,6 @@ class CisInterfaceImpl : public CisInterface {
        cig->cig_state == CigState::CREATING) {
       return ISO_HCI_FAILED;
     } else if(cig->cig_state == CigState::CREATED) {
-      // check if any of the CIS are in established/streaming state
-      // if so return false as it is not allowed
-      if(IsCisActive(cig_id, 0xFF)) return ISO_HCI_FAILED;
 
       auto it = cig->clients_list.find(client_peer_bda);
       if (it == cig->clients_list.end()) {
@@ -1037,7 +700,6 @@ class CisInterfaceImpl : public CisInterface {
         LOG(WARNING) << __func__  << "count " << loghex(it->second);
       }
 
-
       // check if all clients have voted off then go for CIG removal
       uint8_t vote_on_count = 0;
       for (auto it = cig->clients_list.begin();
@@ -1047,8 +709,13 @@ class CisInterfaceImpl : public CisInterface {
       }
 
       if(vote_on_count) {
+        LOG(WARNING) << __func__  << "vote on count " << loghex(vote_on_count);
         return ISO_HCI_SUCCESS;
       }
+
+      // check if any of the CIS are in established/streaming state
+      // if so return false as it is not allowed
+      if(IsCisActive(cig_id, 0xFF)) return ISO_HCI_FAILED;
 
       if(BTM_BleRemoveCig(cig_id, &hci_cig_remove_param_callback)
               == HCI_SUCCESS) {
@@ -1083,11 +750,7 @@ class CisInterfaceImpl : public CisInterface {
     // check if CIS is already created or in progress
     if(cur_state == CisStateMachine::kStateEstablishing) {
       return ISO_HCI_IN_PROGRESS;
-    } else if(cur_state == CisStateMachine::kStateEstablished ||
-       cur_state == CisStateMachine::kStateStarting ||
-       cur_state == CisStateMachine::kStateStreaming ||
-       cur_state == CisStateMachine::kStateStopping ||
-       cur_state == CisStateMachine::kStateBiDirStreaming) {
+    } else if(cur_state == CisStateMachine::kStateEstablished) {
       return ISO_HCI_SUCCESS;
     } else if(cur_state == CisStateMachine::kStateDestroying) {
       return ISO_HCI_FAILED;
@@ -1201,7 +864,7 @@ class CisInterfaceImpl : public CisInterface {
        cur_state == CisStateMachine::kStateEstablishing ||
        cur_state == CisStateMachine::kStateDestroying) {
       return ISO_HCI_FAILED;
-    } else if(cur_state == CisStateMachine::kStateBiDirStreaming) {
+    } else if(cur_state == CisStateMachine::kStateEstablished) {
       // return success as it is already created
       return ISO_HCI_SUCCESS;
     }
@@ -1269,14 +932,29 @@ class CisInterfaceImpl : public CisInterface {
         if(!param->status) {
           uint8_t i = 0;
           CIG *cig = it->second;
-          cig->cig_state = CigState::CREATED;
+
+          tIsoSetUpDataPath data_path_info;
+
           for (auto it = cig->cis_list.begin(); it != cig->cis_list.end();) {
             CIS *cis = it->second;
             cis->cis_handle = *(param->conn_handle + i++);
+
+            LOG(WARNING) << __func__  << " cis handle " << loghex(cis->cis_handle);
             cis->cis_sm.Start();
+            if(cis->direction & DIR_TO_AIR) {
+              data_path_info.data_path_direction = DIR_TO_AIR;
+              data_path_info.data_path_id = 0x01;
+              cis->cis_sm.ProcessEvent(IsoHciEvent::SETUP_DATA_PATH_REQ,
+                                        &data_path_info);
+            }
+            if(cis->direction & DIR_FROM_AIR) {
+              data_path_info.data_path_direction = DIR_FROM_AIR;
+              data_path_info.data_path_id = 0x01;
+              cis->cis_sm.ProcessEvent(IsoHciEvent::SETUP_DATA_PATH_REQ,
+                                        &data_path_info);
+            }
             it++;
           }
-          callbacks->OnCigState(param->cig_id, CigState::CREATED);
         } else {
           // delete CIG and CIS
           CIG *cig = it->second;
@@ -1285,7 +963,6 @@ class CisInterfaceImpl : public CisInterface {
           while (!cig->cis_list.empty()) {
             auto it = cig->cis_list.begin();
             CIS * cis = it->second;
-            callbacks->OnCigState(param->cig_id, CigState::IDLE);
             cig->cis_list.erase(it);
             delete cis;
           }
@@ -1372,12 +1049,40 @@ class CisInterfaceImpl : public CisInterface {
       case SETUP_DATA_PATH_DONE_EVT: {
         tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *param =
                    (tBTM_BLE_CIS_DATA_PATH_EVT_PARAM *) p_data;
+
+         LOG(WARNING) << __func__  << " cis handle " << loghex(param->conn_handle);
+
         CIS *cis = GetCis(param->conn_handle);
+        CIG *cig = nullptr;
         if (cis == nullptr) {
             return ISO_HCI_FAILED;
         } else {
           cis->cis_sm.ProcessEvent(IsoHciEvent::SETUP_DATA_PATH_DONE_EVT,
                                                   p_data);
+        }
+        uint8_t cig_id = cis->cig_id;
+
+        auto it = cig_list.find(cig_id);
+        if (it == cig_list.end()) {
+          break;
+        } else {
+          // delete CIG and CIS
+          cig = it->second;
+        }
+
+        uint8_t num_cis_is_ready = 0;
+        for (auto it = cig->cis_list.begin(); it != cig->cis_list.end();) {
+          CIS *cis = it->second;
+          if(cis->cis_sm.StateId() == CisStateMachine::kStateReady) {
+            num_cis_is_ready++;
+          }
+          it++;
+        }
+
+        // check if all setup data paths are completed
+        if(num_cis_is_ready == cig->cis_list.size()) {
+          cig->cig_state = CigState::CREATED;
+          callbacks->OnCigState(cig_id, CigState::CREATED);
         }
       } break;
       case REMOVE_DATA_PATH_DONE_EVT: {
@@ -1414,22 +1119,14 @@ class CisInterfaceImpl : public CisInterface {
         auto it = cig->cis_list.find(cis_id);
         if (it != cig->cis_list.end()) {
           CIS *cis = it->second;
-          if((cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStreaming) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStarting) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStopping) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateBiDirStreaming)) {
+          if(cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) {
             is_cis_active = true;
           }
         }
       } else {
         for (auto it : cig->cis_list) {
           CIS *cis = it.second;
-          if((cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStreaming) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStarting) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateStopping) ||
-             (cis->cis_sm.StateId() == CisStateMachine::kStateBiDirStreaming)) {
+          if(cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) {
             is_cis_active = true;
             break;
           }
@@ -1478,7 +1175,8 @@ class CisInterfaceImpl : public CisInterface {
     CIS *cis = nullptr;
     for (auto it : cig_list) {
       CIG *cig = it.second;
-      if(cig->cig_state == CigState::CREATED) {
+      if(cig->cig_state == CigState::CREATED ||
+         cig->cig_state == CigState::CREATING) {
         for (auto it : cig->cis_list) {
           cis = it.second;
           if(cis->cis_handle == cis_handle) {
@@ -1533,16 +1231,14 @@ class CisInterfaceImpl : public CisInterface {
         auto it = cig->cis_list.find(cis_id);
         if (it != cig->cis_list.end()) {
           CIS *cis = it->second;
-          if(cis->cis_sm.StateId() == CisStateMachine::kStateStreaming ||
-             cis->cis_sm.StateId() == CisStateMachine::kStateBiDirStreaming) {
+          if(cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) {
             is_cis_streaming = true;
           }
         }
       } else {
         for (auto it : cig->cis_list) {
           CIS *cis = it.second;
-          if(cis->cis_sm.StateId() == CisStateMachine::kStateStreaming ||
-             cis->cis_sm.StateId() == CisStateMachine::kStateBiDirStreaming) {
+          if(cis->cis_sm.StateId() == CisStateMachine::kStateEstablished) {
             is_cis_streaming = true;
             break;
           }
@@ -1620,6 +1316,7 @@ static void hci_cis_disconnect_callback ( uint8_t status, uint16_t cis_handle,
   }
 }
 
+#if 0
 static void hci_cis_remove_datapath_callback ( uint8_t status,
                                               uint16_t conn_handle) {
   tBTM_BLE_CIS_DATA_PATH_EVT_PARAM param = { .status = status,
@@ -1628,6 +1325,7 @@ static void hci_cis_remove_datapath_callback ( uint8_t status,
     instance->ProcessEvent(IsoHciEvent::REMOVE_DATA_PATH_DONE_EVT, &param);
   }
 }
+#endif
 
 }  // namespace ucast
 }  // namespace bap

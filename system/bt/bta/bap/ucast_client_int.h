@@ -674,10 +674,10 @@ class StreamContexts {
 
   //StreamState GetStreamState(StreamType stream_type);
 
-  size_t size() { return (StreamContexts.size()); }
+  size_t size() { return (strm_contexts.size()); }
 
  private:
-  std::vector<StreamContext *> StreamContexts;
+  std::vector<StreamContext *> strm_contexts;
 };
 
 
@@ -973,7 +973,7 @@ class UstreamManager {
    }
 
    StreamContexts *GetStreamContexts() {
-     return &StreamContexts;
+     return &stream_contexts;
    }
 
    UcastClientCallbacks *GetUclientCbacks() {
@@ -991,7 +991,7 @@ class UstreamManager {
    StreamOpsQueue ops_queue;
    UcastAudioStreams audio_streams;
    StreamTrackers stream_trackers;
-   StreamContexts StreamContexts;
+   StreamContexts stream_contexts;
    GattPendingData gatt_pending_data;
    UcastClientCallbacks* ucl_callbacks;
 };
