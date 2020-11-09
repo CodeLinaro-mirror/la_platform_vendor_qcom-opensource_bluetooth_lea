@@ -194,7 +194,7 @@ bool StreamTracker::HandlePacsConnectionEvent(void *p_data) {
   if(pacs_state->state == ConnectionState::CONNECTED) {
     LOG(WARNING) << __func__ << " PACS connected";
   } else if(pacs_state->state == ConnectionState::DISCONNECTED) {
-    HandleInternalDisconnect();
+    HandleInternalDisconnect(false);
   }
   return true;
 }
@@ -211,9 +211,10 @@ bool StreamTracker::HandleAscsConnectionEvent(void *p_data) {
 
     for (auto it = strms_list->begin(); it != strms_list->end(); it++) {
       (*it)->ase_state = ascs::ASE_STATE_IDLE;
+      (*it)->ase_pending_cmd = AscsPendingCmd::NONE;
       (*it)->overall_state = StreamTracker::kStateIdle;
     }
-    HandleInternalDisconnect();
+    HandleInternalDisconnect(false);
   }
   return true;
 }
@@ -286,7 +287,7 @@ bool StreamTracker::HandleRemoteDisconnect(uint32_t event,
   return true;
 }
 
-bool StreamTracker::HandleInternalDisconnect() {
+bool StreamTracker::HandleInternalDisconnect(bool release) {
 
   UpdateControlType(StreamControlType::Disconnect);
 
@@ -317,6 +318,36 @@ bool StreamTracker::HandleInternalDisconnect() {
     } break;
   }
 
+  if(release) {
+    StreamContexts *contexts = strm_mgr_->GetStreamContexts();
+    AscsClient *ascs_client = strm_mgr_->GetAscsClient();
+    UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
+
+    std::vector<AseReleaseOp> ase_ops;
+    std::vector<StreamType> *disc_streams = GetStreams();
+
+    for (auto it = disc_streams->begin(); it != disc_streams->end(); it++) {
+      StreamContext *context = contexts->FindOrAddByType(*it);
+
+      UcastAudioStream *stream = audio_strms->FindByAseId(context->ase_id);
+
+      if(stream && stream->overall_state == cur_state) {
+        LOG(WARNING) << __func__  << " going for ASCS release op";
+        AseReleaseOp release_op = {
+                                    .ase_id = stream->ase_id
+                                  };
+        ase_ops.push_back(release_op);
+        stream->ase_pending_cmd = AscsPendingCmd::RELEASE_ISSUED;
+        // change the overall state to starting
+        stream->overall_state = StreamTracker::kStateDisconnecting;
+      }
+    }
+
+    // send consolidated release command to ASCS client
+    if(ase_ops.size()) {
+      ascs_client->Release(0x01, strm_mgr_->GetAddress(), ase_ops);
+    }
+  }
   // update the state to disconnecting
   TransitionTo(StreamTracker::kStateDisconnecting);
   return true;
@@ -349,6 +380,26 @@ bool StreamTracker::HandleRemoteReconfig(uint32_t event,
   TransitionTo(StreamTracker::kStateReconfiguring);
   ProcessEvent(event, p_data);
   return true;
+}
+
+void StreamTracker::HandleAseOpFailedEvent(void *p_data) {
+  AscsOpFailed *ascs_op =  ((AscsOpFailed *) p_data);
+  std::vector<ascs::AseOpStatus> *ase_list = &ascs_op->ase_list;
+  UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
+
+  if(ascs_op->ase_op_id == ascs::AseOpId::CODEC_CONFIG) {
+    // treat it like internal failure
+    for (auto i = ase_list->begin(); i != ase_list->end();i++) {
+      UcastAudioStream *stream = audio_strms->FindByAseId((i)->ase_id);
+      if(stream) {
+        stream->ase_pending_cmd = AscsPendingCmd::NONE;
+        stream->overall_state = StreamTracker::kStateIdle;
+      }
+    }
+    HandleInternalDisconnect(false);
+  } else {
+    HandleInternalDisconnect(true);
+  }
 }
 
 void StreamTracker::HandleAseStateEvent(void *p_data,
@@ -590,7 +641,7 @@ void StreamTracker::HandleCigStateEvent(uint32_t event, void *p_data,
   } else if(data->state == CigState::IDLE) {
     // CIG state is idle means there is some failure
     LOG(WARNING) << __func__ << " CIG creation failed";
-    HandleInternalDisconnect();
+    HandleInternalDisconnect(false);
     return;
   }
 
@@ -919,7 +970,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
         // now send the PACS discovery
         pacs_client->StartDiscovery(pacs_client_id, strm_mgr_->GetAddress());
       } else if(pacs_state->state == ConnectionState::DISCONNECTED) {
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         return false;
       }
 
@@ -939,7 +990,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       bool context_supported = false;
       // check the status
       if(pacs_discovery_.status) {
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         LOG(WARNING) << __func__  << " PACS discovery failed";
         return false;
       }
@@ -963,7 +1014,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
 
       if(!context_supported) {
         LOG(ERROR) << __func__  << " No Matching Supported Contexts found";
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         break;
       }
 
@@ -1002,7 +1053,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       // pacs records
       if(!int_strm_trackers_.size()) {
         LOG(WARNING) << __func__ << "No Matching codec found for all streams";
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         return false;
       }
 
@@ -1037,7 +1088,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
         ascs_client->StartDiscovery(0x01, strm_mgr_->GetAddress());
       } else if(ascs_state->state == GattState::DISCONNECTED) {
         LOG(WARNING) << __func__ << " ASCS Disconnected";
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         return false;
       }
 
@@ -1057,7 +1108,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       std::vector<AseParams> ase_list = ascs_discovery_.ase_value_list;
       // check the status
       if(ascs_discovery_.status) {
-        tracker_.HandleInternalDisconnect();
+        tracker_.HandleInternalDisconnect(false);
         return false;
       }
 
@@ -1119,7 +1170,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
         if(!ase_ops.empty()) {
           ascs_client->CodecConfig(0x01, strm_mgr_->GetAddress(), ase_ops);
         } else {
-          tracker_.HandleInternalDisconnect();
+          tracker_.HandleInternalDisconnect(false);
           break;
         }
 
@@ -1137,6 +1188,10 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
     case ASCS_ASE_STATE_EVT: {
       tracker_.HandleAseStateEvent(p_data, StreamControlType::Connect,
                                    &int_strm_trackers_);
+    } break;
+
+    case ASCS_ASE_OP_FAILED_EVT: {
+      tracker_.HandleAseOpFailedEvent(p_data);
     } break;
 
     case CIS_GROUP_STATE_EVT: {
@@ -1596,6 +1651,11 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
 
       }
     } break;
+
+    case ASCS_ASE_OP_FAILED_EVT: {
+      tracker_.HandleAseOpFailedEvent(p_data);
+    } break;
+
     case CIS_STATE_EVT: { // state with streaming
       CisStreamState *data = (CisStreamState *) p_data;
       UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
@@ -1869,6 +1929,10 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
       }
     } break;
 
+    case ASCS_ASE_OP_FAILED_EVT: {
+      tracker_.HandleAseOpFailedEvent(p_data);
+    } break;
+
     case CIS_STATE_EVT: { // state with streaming
       CisStreamState *data = (CisStreamState *) p_data;
       UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
@@ -1972,7 +2036,7 @@ bool StreamTracker::StateDisconnecting::TerminateGattConnection() {
 
     GattState ascs_state = strm_mgr_->GetAscsState();
     if(ascs_state == GattState::CONNECTED) {
-      if(gatt_pending_data->pacs_pending_cmd == GattPendingCmd::NONE) {
+      if(gatt_pending_data->ascs_pending_cmd == GattPendingCmd::NONE) {
         LOG(WARNING) << __func__  << " ASCS disconnect ";
         ascs_client->Disconnect(0x01, strm_mgr_->GetAddress());
         gatt_pending_data->ascs_pending_cmd = GattPendingCmd::GATT_DISC_PENDING;
@@ -2044,7 +2108,8 @@ void StreamTracker::StateDisconnecting::ContinueDisconnection
   if(prev_state == StreamTracker::kStateConnecting ||
      prev_state == StreamTracker::kStateReconfiguring ||
      prev_state == StreamTracker::kStateConnected) {
-    if(stream->cig_state == CigState::CREATED) {
+    if(stream->cig_state == CigState::CREATED &&
+       stream->cis_pending_cmd == CisPendingCmd::NONE) {
       LOG(WARNING) << __func__  << "going for CIG removal";
       IsoHciStatus status = cis_intf->RemoveCig(strm_mgr_->GetAddress(),
                               stream->cig_id);
@@ -2058,8 +2123,8 @@ void StreamTracker::StateDisconnecting::ContinueDisconnection
       }
     }
   } else {
-      // check if there is no pending CIS command then issue relevant
-      // CIS command based on CIS state
+    // check if there is no pending CIS command then issue relevant
+    // CIS command based on CIS state
     if(stream->cis_pending_cmd != CisPendingCmd::NONE) {
       return;
     }
@@ -2075,10 +2140,12 @@ void StreamTracker::StateDisconnecting::ContinueDisconnection
       } else if(status == IsoHciStatus::ISO_HCI_IN_PROGRESS) {
         stream->cis_pending_cmd = CisPendingCmd::CIS_DESTROY_ISSUED;
       } else {
-        LOG(WARNING) << __func__  << "CIG Disconnect Failed";
+        LOG(WARNING) << __func__  << "CIS Disconnect Failed";
       }
 
-    } else if(stream->cis_state == CisState::READY) {
+    }
+
+    if(stream->cis_state == CisState::READY) {
       LOG(WARNING) << __func__  << "going for CIG removal";
       IsoHciStatus status = cis_intf->RemoveCig(strm_mgr_->GetAddress(),
                                                 stream->cig_id);
@@ -2147,6 +2214,8 @@ bool StreamTracker::StateDisconnecting::CheckAndUpdateDisconnectedState() {
       if(int_strm_trackers_.size() != num_strms_disconnected) {
         LOG(WARNING) << __func__  << "Not disconnected for all streams";
         break;
+      } else {
+        LOG(ERROR) << __func__  << "Disconnected for all streams";
       }
 
       for (auto i = all_trackers->begin(); i != all_trackers->end();i++) {
@@ -2178,6 +2247,8 @@ bool StreamTracker::StateDisconnecting::CheckAndUpdateDisconnectedState() {
       if(int_strm_trackers_.size() != num_strms_disconnected) {
         LOG(WARNING) << __func__  << "Not disconnected for all streams";
         break;
+      } else {
+        LOG(ERROR) << __func__  << "Disconnected for all streams";
       }
 
       for (auto i = all_trackers->begin(); i != all_trackers->end();i++) {
@@ -2222,8 +2293,11 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
                                              audio_strms->GetAllStreams();
 
         for (auto it = strms_list->begin(); it != strms_list->end(); it++) {
+
           (*it)->ase_state = ascs::ASE_STATE_IDLE;
+          (*it)->ase_pending_cmd = AscsPendingCmd::NONE;
           (*it)->overall_state = StreamTracker::kStateIdle;
+          ContinueDisconnection(*it);
         }
       }
       CheckAndUpdateDisconnectedState();
@@ -2295,6 +2369,27 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
         CheckAndUpdateDisconnectedState();
       }
     } break;
+
+    case ASCS_ASE_OP_FAILED_EVT: {
+      AscsOpFailed *ascs_op =  ((AscsOpFailed *) p_data);
+      std::vector<ascs::AseOpStatus> *ase_list = &ascs_op->ase_list;
+      UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
+
+      if(ascs_op->ase_op_id == ascs::AseOpId::RELEASE) {
+        // treat it like internal failure
+        for (auto i = ase_list->begin(); i != ase_list->end();i++) {
+          UcastAudioStream *stream = audio_strms->FindByAseId((i)->ase_id);
+          if(stream) {
+            stream->ase_state = ascs::ASE_STATE_IDLE;
+            stream->ase_pending_cmd = AscsPendingCmd::NONE;
+            stream->overall_state = StreamTracker::kStateIdle;
+            ContinueDisconnection(stream);
+          }
+        }
+        CheckAndUpdateDisconnectedState();
+      }
+    } break;
+
     case CIS_GROUP_STATE_EVT: {
       // check if the associated CIG state is created
       // if so go for QOS config operation
@@ -2545,6 +2640,10 @@ bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_dat
     case ASCS_ASE_STATE_EVT: {
       tracker_.HandleAseStateEvent(p_data, StreamControlType::Reconfig,
                                    &int_strm_trackers_);
+    } break;
+
+    case ASCS_ASE_OP_FAILED_EVT: {
+      tracker_.HandleAseOpFailedEvent(p_data);
     } break;
 
     case CIS_GROUP_STATE_EVT: {

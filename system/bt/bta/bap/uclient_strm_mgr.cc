@@ -533,8 +533,10 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
                             {.type = (*it)->audio_context,
                              .direction = (*it)->direction
                             };
-          streams.push_back(type);
-          state = (*it)->overall_state;
+          if((*it)->overall_state != StreamTracker::kStateIdle) {
+            streams.push_back(type);
+            state = (*it)->overall_state;
+          }
         }
 
         StreamTracker *tracker = stream_trackers.FindByStreamsType(
@@ -577,6 +579,12 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
       AscsConnectionState *ascs_state =  (AscsConnectionState *) p_data;
       UpdateAscsState(ascs_state->state);
       PushEventToTracker(event, p_data, &transient_state_ids);
+    } break;
+
+    case ASCS_ASE_OP_FAILED_EVT: {
+      if(PushEventToTracker(event, p_data, &transient_state_ids)) {
+        break;
+      }
     } break;
 
     case ASCS_ASE_STATE_EVT: {

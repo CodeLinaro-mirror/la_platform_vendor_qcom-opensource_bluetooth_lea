@@ -38,6 +38,8 @@ extern void do_in_bta_thread(const base::Location& from_here,
 #include <hardware/bluetooth.h>
 #include <hardware/bt_pacs_client.h>
 #include "btif/include/btif_bap_uclient.h"
+#include "btif_api.h"
+
 using base::Bind;
 using base::Unretained;
 using bluetooth::bap::ucast::UcastClient;
@@ -69,6 +71,12 @@ class UcastClientInterfaceImpl
     }
     is_initialized = true;
     callbacks = client_callbacks;
+    char value[PROPERTY_VALUE_MAX];
+    if(property_get("persist.vendor.service.bt.bap.enable_ucast", value, "false")
+                    && !strcmp(value, "true")) {
+      LOG(INFO) << __func__ << " Registering PACS UUID ";
+      btif_register_uuid_srvc_disc(Uuid::FromString("8FD9"));
+    }
     do_in_bta_thread( FROM_HERE, Bind(&UcastClient::Initialize, this));
   }
 
@@ -101,7 +109,7 @@ class UcastClientInterfaceImpl
 
   void Reconfigure(const RawAddress& address,
                    std::vector<StreamReconfig> &streams_info) override {
-    LOG(INFO) << __func__ << address;
+    LOG(INFO) << __func__ << " " << address;
     if(!is_initialized) return;
     do_in_bta_thread(FROM_HERE, Bind(&UcastClient::Reconfigure,
                                       Unretained(UcastClient::Get()),
@@ -110,7 +118,7 @@ class UcastClientInterfaceImpl
 
   void Start(const RawAddress& address,
              std::vector<StreamType> &streams_info) override {
-    LOG(INFO) << __func__ << address;
+    LOG(INFO) << __func__ << " " << address;
     if(!is_initialized) return;
     do_in_bta_thread(FROM_HERE, Bind(&UcastClient::Start,
                                       Unretained(UcastClient::Get()),
@@ -119,7 +127,7 @@ class UcastClientInterfaceImpl
 
   void Connect(const RawAddress& address, bool is_direct,
                std::vector<StreamConnect> &streams_info) override {
-    LOG(INFO) << __func__ << address;
+    LOG(INFO) << __func__ << " " << address;
     if(!is_initialized) return;
     do_in_bta_thread(FROM_HERE, Bind(&UcastClient::Connect,
                                       Unretained(UcastClient::Get()),
@@ -128,7 +136,7 @@ class UcastClientInterfaceImpl
 
   void Disconnect(const RawAddress& address,
                   std::vector<StreamType> &streams_info) override {
-    LOG(INFO) << __func__ << address;
+    LOG(INFO) << __func__ << " " << address;
     if(!is_initialized) return;
     do_in_bta_thread(FROM_HERE, Bind(&UcastClient::Disconnect,
                                       Unretained(UcastClient::Get()),
@@ -137,7 +145,7 @@ class UcastClientInterfaceImpl
 
   void Stop(const RawAddress& address,
             std::vector<StreamType> &streams_info) override {
-    LOG(INFO) << __func__ << address;
+    LOG(INFO) << __func__ << " " << address;
     if(!is_initialized) return;
     do_in_bta_thread(FROM_HERE, Bind(&UcastClient::Stop,
                                       Unretained(UcastClient::Get()),

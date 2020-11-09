@@ -422,7 +422,8 @@ bool CisStateMachine::StateReady::ProcessEvent(uint32_t event, void* p_data) {
       tBTM_BLE_CHANNEL_MAP map = { .cis_conn_handle = cis_.cis_handle,
                                    .acl_conn_handle = acl->hci_handle };
       cmd_data.link_conn_handles.push_back(map);
-      if(BTM_BleCreateCis(&cmd_data) == HCI_SUCCESS)
+      if(BTM_BleCreateCis(&cmd_data, &hci_cis_disconnect_callback)
+                          == HCI_SUCCESS)
         cis_.cis_sm.TransitionTo(CisStateMachine::kStateEstablishing);
     } break;
     default:
@@ -533,6 +534,16 @@ bool CisStateMachine::StateEstablished::ProcessEvent(uint32_t event, void* p_dat
         cis_.cis_sm.TransitionTo(CisStateMachine::kStateDestroying);
       }
       break;
+    case CIS_DISCONNECTED_EVT: {
+      tBTM_BLE_CIS_DISCONNECTED_EVT_PARAM *param =
+                    (tBTM_BLE_CIS_DISCONNECTED_EVT_PARAM *) p_data;
+      if(param->status != ISO_HCI_SUCCESS) {
+        LOG(ERROR) <<__func__  << " cis disconnection failed";
+        cis_.cis_sm.TransitionTo(cis_.cis_sm.PreviousStateId());
+      } else {
+        cis_.cis_sm.TransitionTo(CisStateMachine::kStateReady);
+      }
+    } break;
     default:
       break;
   }
@@ -819,8 +830,9 @@ class CisInterfaceImpl : public CisInterface {
     cur_state = cis->cis_sm.StateId();
 
     // check if CIS is not created or in progress
-    if(cur_state == CisStateMachine::kStateReady ||
-       cur_state == CisStateMachine::kStateEstablishing) {
+    if(cur_state == CisStateMachine::kStateReady) {
+      return ISO_HCI_SUCCESS;
+    } else if(cur_state == CisStateMachine::kStateEstablishing) {
       return ISO_HCI_FAILED;
     } else if(cur_state == CisStateMachine::kStateDestroying) {
       return ISO_HCI_IN_PROGRESS;

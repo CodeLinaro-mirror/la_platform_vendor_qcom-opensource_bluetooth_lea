@@ -400,7 +400,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseCodecConfigOp> codec_configs) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x01;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::CODEC_CONFIG);
     uint8_t num_ases = codec_configs.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -414,6 +414,7 @@ class AscsClientImpl : public AscsClient {
     auto it = codec_configs.begin();
     while (it != codec_configs.end()) {
       vect_val.insert(vect_val.end(), &it->ase_id, &it->ase_id + 1);
+      // test code it->direction = 0xFF;
       vect_val.insert(vect_val.end(), &it->direction, &it->direction + 1);
 
       vect_val.insert(vect_val.end(), &it->tgt_latency, &it->tgt_latency + 1);
@@ -422,15 +423,16 @@ class AscsClientImpl : public AscsClient {
       vect_val.insert(vect_val.end(), it->codec_id,
                 ((uint8_t *)it->codec_id) + sizeof(codec_type_t));
 
-      vect_val.insert(vect_val.end(), &it->codec_params_len, &it->codec_params_len + 1);
-      vect_val.insert(vect_val.end(), it->codec_params.begin(), it->codec_params.end());
-
+      vect_val.insert(vect_val.end(), &it->codec_params_len,
+                                      &it->codec_params_len + 1);
+      vect_val.insert(vect_val.end(), it->codec_params.begin(),
+                                      it->codec_params.end());
       it++;
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -440,7 +442,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseQosConfigOp> qos_configs) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x02;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::QOS_CONFIG);
     uint8_t num_ases = qos_configs.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -460,28 +462,28 @@ class AscsClientImpl : public AscsClient {
       vect_val.insert(vect_val.end(), it->sdu_interval,
                      (uint8_t *)it->sdu_interval + sizeof(sdu_interval_t));
 
+      // test change it->framing = 0xFF;
       vect_val.insert(vect_val.end(), &it->framing, &it->framing + 1);
       vect_val.insert(vect_val.end(), &it->phy, &it->phy + 1);
-
 
       vect_val.insert(vect_val.end(), (uint8_t *) &it->max_sdu_size,
                    (uint8_t *)&it->max_sdu_size + sizeof(uint16_t));
 
-      vect_val.insert(vect_val.end(), &it->retrans_number, &it->retrans_number + 1);
-
+      vect_val.insert(vect_val.end(), &it->retrans_number,
+                                      &it->retrans_number + 1);
 
       vect_val.insert(vect_val.end(), (uint8_t *) &it->trans_latency,
                    (uint8_t *)&it->trans_latency + sizeof(uint16_t));
 
       vect_val.insert(vect_val.end(), it->present_delay,
-                     (uint8_t *)it->present_delay + sizeof(presentation_delay_t));
+                (uint8_t *)it->present_delay + sizeof(presentation_delay_t));
 
       it++;
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -492,7 +494,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseEnableOp> enable_ops) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x03;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::ENABLE);
     uint8_t num_ases = enable_ops.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -506,14 +508,17 @@ class AscsClientImpl : public AscsClient {
     auto it = enable_ops.begin();
     while (it != enable_ops.end()) {
       vect_val.insert(vect_val.end(), &it->ase_id, &it->ase_id + 1);
-      vect_val.insert(vect_val.end(), &it->meta_data_len, &it->meta_data_len + 1);
-      vect_val.insert(vect_val.end(), it->meta_data.begin(), it->meta_data.end());
+      // test change it->meta_data_len = 0xFF;
+      vect_val.insert(vect_val.end(), &it->meta_data_len,
+                                      &it->meta_data_len + 1);
+      vect_val.insert(vect_val.end(), it->meta_data.begin(),
+                                      it->meta_data.end());
       it++;
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -523,7 +528,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseStartReadyOp> start_ready_ops) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x04;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::START_READY);
     uint8_t num_ases = start_ready_ops.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -541,8 +546,8 @@ class AscsClientImpl : public AscsClient {
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -552,7 +557,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseDisableOp> disable_ops) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x05;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::DISABLE);
     uint8_t num_ases = disable_ops.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -570,8 +575,8 @@ class AscsClientImpl : public AscsClient {
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -581,7 +586,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseStopReadyOp> stop_ready_ops) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x06;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::STOP_READY);
     uint8_t num_ases = stop_ready_ops.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -599,8 +604,8 @@ class AscsClientImpl : public AscsClient {
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -610,7 +615,7 @@ class AscsClientImpl : public AscsClient {
                            std::vector<AseReleaseOp> release_ops) {
     AscsDevice* dev = ascsDevices.FindByAddress(address);
     std::vector<uint8_t> vect_val;
-    uint8_t opcode = 0x08;
+    uint8_t opcode = static_cast<uint8_t> (AseOpId::RELEASE);
     uint8_t num_ases = release_ops.size();
     bool status = true;
     if (!dev || (dev->state != DevState::CONNECTED)) {
@@ -628,8 +633,8 @@ class AscsClientImpl : public AscsClient {
     }
 
     GattOpsQueue::WriteCharacteristic(client_id, dev->conn_id,
-          dev->ase_cp_handle, vect_val,
-         GATT_WRITE_NO_RSP, nullptr, nullptr);
+                                      dev->ase_cp_handle, vect_val,
+                                      GATT_WRITE_NO_RSP, nullptr, nullptr);
 
     LOG(WARNING) << __func__ << " " << address;
     return status;
@@ -695,9 +700,9 @@ class AscsClientImpl : public AscsClient {
           status = false;
         } else {
           // queue the request to GATT queue module
-          GattOpsQueue::ReadCharacteristic(
-            client_id, dev->conn_id, ase_handle,
-            AscsClientImpl::OnReadAseStateStatic, nullptr);
+          GattOpsQueue::ReadCharacteristic(client_id, dev->conn_id,
+                         ase_handle,
+                         AscsClientImpl::OnReadAseStateStatic, nullptr);
         }
       } break;
       default:
@@ -798,7 +803,8 @@ class AscsClientImpl : public AscsClient {
     dev->conn_id = conn_id;
 
     tACL_CONN* p_acl = btm_bda_to_acl(address, BT_TRANSPORT_LE);
-    if (p_acl != nullptr && controller_get_interface()->supports_ble_2m_phy() &&
+    if (p_acl != nullptr &&
+        controller_get_interface()->supports_ble_2m_phy() &&
         HCI_LE_2M_PHY_SUPPORTED(p_acl->peer_le_features)) {
       LOG(INFO) << address << " set preferred PHY to 2M";
       BTM_BleSetPhy(address, PHY_LE_2M, PHY_LE_2M, 0);
@@ -1005,8 +1011,6 @@ class AscsClientImpl : public AscsClient {
     }
 
     LOG(WARNING) << __func__ ;
-    // Known device, nothing to do.
-    //if (!dev->first_connection) return;
 
     uint16_t client_id = GattOpsQueue::ServiceSearchComplete(conn_id,
                                           status);
@@ -1091,7 +1095,7 @@ class AscsClientImpl : public AscsClient {
           /* Register and enable the Audio Status Notification */
           tGATT_STATUS register_status;
           register_status = BTA_GATTC_RegisterForNotifications(
-              conn_id, dev->address, dev->ase_cp_ccc_handle);
+              conn_id, dev->address, dev->ase_cp_handle);
           if (register_status != GATT_SUCCESS) {
             LOG(ERROR) << __func__
                        << ": BTA_GATTC_RegisterForNotifications failed, status="
@@ -1195,14 +1199,38 @@ class AscsClientImpl : public AscsClient {
 
     if (it != dev->ase_list.end()) {
       LOG(WARNING) << __func__ << "ASE notification";
-      LOG(INFO) << " ASE state " << it->ase_params.ase_state;
+      LOG(INFO) << " ASE state " << loghex(it->ase_params.ase_state);
       for (auto iter : callbacks) {
         AscsClientCallbacks *ascs_callback = iter.second;
         ascs_callback->OnAseState(dev->address, it->ase_params);
       }
-    } else {  // control point notification
-      // TODO to parse and update to upper layer only incase
-      // of failures
+    } else if( dev->ase_cp_handle == handle) { // control point notification
+      AseCpNotification cp_notification;
+      STREAM_TO_UINT8(cp_notification.ase_opcode, p);
+      STREAM_TO_UINT8(cp_notification.num_ases, p);
+      uint8_t num_ases = cp_notification.num_ases;
+      std::vector<AseOpStatus> ase_cp_notify_list;
+      AseOpStatus status;
+      bool notify = false;
+
+      while(num_ases--) {
+        STREAM_TO_UINT8(status.ase_id, p);
+        STREAM_TO_UINT8(status.resp_code, p);
+        STREAM_TO_UINT8(status.reason, p);
+        if(status.resp_code) {
+          notify = true;
+        }
+        ase_cp_notify_list.push_back(status);
+      }
+      if(notify) {
+        for (auto iter : callbacks) {
+          AscsClientCallbacks *ascs_callback = iter.second;
+         LOG(WARNING) << __func__ << " ASE op failed";
+          ascs_callback->OnAseOpFailed(dev->address,
+                                       ( AseOpId ) cp_notification.ase_opcode,
+                                       ase_cp_notify_list);
+        }
+      }
     }
   }
 
@@ -1296,7 +1324,7 @@ class AscsClientImpl : public AscsClient {
     }
 
     if (it != dev->ase_list.end()) {
-      LOG(WARNING) << __func__ << "OnAudioContextAvailable";
+      LOG(WARNING) << __func__ << "OnAseState";
       for (auto iter : callbacks) {
         AscsClientCallbacks *ascs_callback = iter.second;
         ascs_callback->OnAseState(dev->address, it->ase_params);
@@ -1306,8 +1334,8 @@ class AscsClientImpl : public AscsClient {
 
   void OnReadOnlyPropertiesRead(uint16_t client_id,
                                 uint16_t conn_id, tGATT_STATUS status,
-                                uint16_t handle, uint16_t len, uint8_t *value,
-                                void* data) {
+                                uint16_t handle, uint16_t len,
+                                 uint8_t *value, void* data) {
     AscsDevice* dev = ascsDevices.FindByConnId(conn_id);
     if (!dev) {
       DVLOG(2) << __func__ << "unknown conn_id=" << loghex(conn_id);
@@ -1488,7 +1516,8 @@ void ascs_gattc_callback(tBTA_GATTC_EVT event, tBTA_GATTC* p_data) {
       break;
     case BTA_GATTC_CONGEST_EVT:
       if (!instance) return;
-      instance->OnCongestionEvent(p_data->congest.conn_id, p_data->congest.congested);
+      instance->OnCongestionEvent(p_data->congest.conn_id,
+                                  p_data->congest.congested);
       break;
     default:
       break;
