@@ -1097,18 +1097,6 @@ void bta_csip_start_sec_act (tBTA_CSIP_DEV_CB* p_cb, tBTA_CSIP_REQ_DATA* p_data)
   APPL_TRACE_DEBUG("%s", __func__);
 
   uint8_t sec_flag = 0;
-  tBTM_SEC_DEV_REC* p_sec_dev_rec;
-
-  /* Get BTM security record for the device*/
-  p_sec_dev_rec = btm_find_dev(p_cb->addr);
-  if (p_sec_dev_rec) {
-    /* Security is already initiated. Wait for completion*/
-    if (p_sec_dev_rec->sec_state == BTM_SEC_STATE_ENCRYPTING ||
-        p_sec_dev_rec->sec_state == BTM_SEC_STATE_AUTHENTICATING) {
-      p_cb->security_pending = true;
-      return;
-    }
-  }
 
   // Get security flags for the device
   BTM_GetSecurityFlagsByTransport(p_cb->addr, &sec_flag, BT_TRANSPORT_LE);
