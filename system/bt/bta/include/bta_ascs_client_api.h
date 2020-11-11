@@ -70,11 +70,14 @@ enum class AseState {
 };
 
 enum class AseOpId {
-  CODEC_CONFIG = 0,
+  CODEC_CONFIG = 0x01,
   QOS_CONFIG,
   ENABLE,
+  START_READY,
   DISABLE,
-  RELEASE,
+  STOP_READY,
+  META_DATA,
+  RELEASE
 };
 
 enum class GattState {
@@ -183,6 +186,12 @@ struct AseParams {
   AseCodecConfigParams codec_config_params;
   AseQosConfigParams qos_config_params;
   AseGenericParams generic_params;
+} __attribute__((packed));
+
+struct AseCpNotification {
+  uint8_t ase_opcode;
+  uint8_t num_ases;
+  std::vector<AseOpStatus> status;
 } __attribute__((packed));
 
 struct Ase {

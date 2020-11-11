@@ -347,10 +347,21 @@ class UcastClientImpl : public UcastClient {
   }
 
   void OnAseOpFailed(const RawAddress& address,
-                           AseOpId ase_op_id,
-                           std::vector<AseOpStatus> status) {
+                     AseOpId ase_op_id,
+                     std::vector<AseOpStatus> status) {
 
-
+    LOG(WARNING) << __func__ << ": address=" << address;
+    UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
+                                    pacs_client, pacs_client_id,
+                                    ascs_client, cis_intf,
+                                    ucl_callbacks);
+    // hand over the request to stream manager
+    AscsOpFailed data = {
+                           .bd_addr = address,
+                           .ase_op_id = ase_op_id,
+                           .ase_list = status
+                        };
+    mgr->ProcessEvent(ASCS_ASE_OP_FAILED_EVT, &data);
   }
 
   void OnAseState(const RawAddress& address,

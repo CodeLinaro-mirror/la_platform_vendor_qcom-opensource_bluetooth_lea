@@ -80,6 +80,7 @@ typedef enum {
   ASCS_CONNECTION_STATE_EVT,
   ASCS_DISCOVERY_RES_EVT,
   ASCS_ASE_STATE_EVT,
+  ASCS_ASE_OP_FAILED_EVT,
   CIS_GROUP_STATE_EVT,
   CIS_STATE_EVT,
 } BapEvent;
@@ -129,6 +130,12 @@ struct AscsDiscovery {
 struct AscsState {
   RawAddress bd_addr;
   AseParams ase_params;
+};
+
+struct AscsOpFailed {
+  RawAddress bd_addr;
+  ascs::AseOpId ase_op_id;
+  std::vector<ascs::AseOpStatus> ase_list;
 };
 
 struct CisGroupState {
@@ -522,6 +529,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
   void HandleAseStateEvent(void *p_data, StreamControlType control_type,
                            IntStrmTrackers *int_strm_trackers);
 
+  void HandleAseOpFailedEvent(void *p_data);
+
   bool ValidateAseUpdate(void* p_data, IntStrmTrackers *int_strm_trackers,
                          int exp_strm_state);
 
@@ -529,7 +538,7 @@ class StreamTracker : public bluetooth::common::StateMachine {
 
   bool HandleRemoteDisconnect(uint32_t event, void* p_data, int cur_state);
 
-  bool HandleInternalDisconnect();
+  bool HandleInternalDisconnect(bool release);
 
   bool HandleStop(void* p_data, int cur_state);
 
