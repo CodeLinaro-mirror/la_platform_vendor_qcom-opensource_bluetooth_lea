@@ -42,7 +42,7 @@ import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
 import com.android.bluetooth.apm.ApmConst;
-
+import com.android.bluetooth.bms.BapBroadcastService;
 import android.content.Context;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
@@ -66,6 +66,7 @@ import android.os.SystemProperties;
 public class MediaAudio {
     private static MediaAudio sMediaAudio;
     private AdapterService mAdapterService;
+    private BapBroadcastService mBapBroadcastService;
     private ActiveDeviceManagerService mActiveDeviceManager;
     private Context mContext;
     Map<String, MediaDevice> mMediaDevices;
@@ -313,6 +314,10 @@ public class MediaAudio {
 
         if(device == null)
             return null;
+        BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+        if (mBapBroadcastService != null && mBapBroadcastService.isBapBroadcastActive()) {
+            return mBapBroadcastService.getCodecStatus();
+        }
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());
         if(mMediaDevice == null)
             return null;
@@ -575,14 +580,21 @@ public class MediaAudio {
         if(device == null)
             return;
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());
-        if(mMediaDevice == null)
+        //BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+        if (mMediaDevice == null && profile == ApmConst.AudioProfiles.BROADCAST_LE) {
+            Log.d(TAG,"LE Broadcast codec change");
+        } else if(mMediaDevice == null) {
             return;
-        int profileIndex = mMediaDevice.getProfileIndex(profile);
-
-        mMediaDevice.mCodecStatus[profileIndex] = codecStatus;
-        broadcastCodecStatus(device, codecStatus);
+        }
+        if (mMediaDevice != null) {
+            int profileIndex = mMediaDevice.getProfileIndex(profile);
+            mMediaDevice.mCodecStatus[profileIndex] = codecStatus;
+            broadcastCodecStatus(device, codecStatus);
+        }
         if(device.equals(mActiveDeviceManager.getActiveDevice(ApmConst.AudioFeatures.MEDIA_AUDIO)) && updateAudio) {
             int currentVolume = 7;
+            if (profile == ApmConst.AudioProfiles.BROADCAST_LE)
+                currentVolume = 15;
             if (mAudioManager != null) {
                 BluetoothDevice groupDevice = device;
                 if(profile == ApmConst.AudioProfiles.BAP_MEDIA) {
@@ -727,6 +739,8 @@ public class MediaAudio {
             int profile = mActiveDeviceManager.getActiveProfile(ApmConst.AudioFeatures.MEDIA_AUDIO);
             if(profile == ApmConst.AudioProfiles.BROADCAST_LE) {
                 /*Update Broadcast module here*/
+                BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+                mBapBroadcastService.setCodecPreference(mCodecConfig, mChannelMode);
             } else if (profile == ApmConst.AudioProfiles.BAP_MEDIA) {
                 BluetoothDevice device = mActiveDeviceManager.getActiveDevice(ApmConst.AudioFeatures.MEDIA_AUDIO);
                 StreamAudioService service = StreamAudioService.getStreamAudioService();

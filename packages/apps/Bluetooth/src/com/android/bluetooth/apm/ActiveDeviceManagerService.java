@@ -59,6 +59,7 @@ import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.hearingaid.HearingAidService;
 import com.android.bluetooth.hfp.HeadsetService;
+import com.android.bluetooth.bms.BapBroadcastService;
 import android.content.Intent;
 import android.os.Looper;
 import android.os.Message;
@@ -145,10 +146,16 @@ public class ActiveDeviceManagerService {
             sm[mAudioType].mSHOQueue.PlayReq = playReq;
         }
 
-        if(device != null)
+        if(device != null) {
             sm[mAudioType].sendMessage(Event.SET_ACTIVE);
-        else
-            sm[mAudioType].sendMessage(Event.REMOVE_DEVICE);
+        }
+        else {
+            if (mAudioType == AudioType.MEDIA && sm[mAudioType].mState == sm[mAudioType].mBroadcasting) {
+                Log.d(TAG, "LE Broadcast is active, ignore REMOVE_DEVICE");
+            } else {
+                sm[mAudioType].sendMessage(Event.REMOVE_DEVICE);
+            }
+        }
         return true;
     }
 
@@ -205,11 +212,14 @@ public class ActiveDeviceManagerService {
     }
 
     public boolean disableBroadcast() {
+        Log.d(TAG, "disableBroadcast");
         synchronized(sm[AudioType.MEDIA]) {
             sm[AudioType.MEDIA].mSHOQueue.isBroadcast = false;
             sm[AudioType.MEDIA].mSHOQueue.PlayReq = false;
         }
-        sm[AudioType.MEDIA].sendMessage(Event.REMOVE_DEVICE);
+        if (sm[AudioType.MEDIA].mState == sm[AudioType.MEDIA].mBroadcasting) {
+            sm[AudioType.MEDIA].sendMessage(Event.REMOVE_DEVICE);
+        }
         return true;
     }
 
@@ -394,7 +404,9 @@ public class ActiveDeviceManagerService {
                     ret = streamAudioService.setActiveDevice(device, profile, false);
                     break;
                 case ApmConst.AudioProfiles.BROADCAST_LE:
-                    ret = SHO_SUCCESS;//broadcastService.setActiveDevice();
+                    //ret = SHO_SUCCESS;//broadcastService.setActiveDevice();
+                    BapBroadcastService bapBroadcastService = BapBroadcastService.getBapBroadcastService();
+                    ret = bapBroadcastService.setActiveDevice(device);//broadcastService.setActiveDevice();
                     break;
                 case ApmConst.AudioProfiles.HAP_BREDR:
                     HearingAidService hearingAidService = HearingAidService.getHearingAidService();
@@ -546,8 +558,14 @@ public class ActiveDeviceManagerService {
                             }
                             sendMessageDelayed(Event.ACTIVATE_TIMEOUT, ACTIVATE_TIMEOUT_DELAY);
                         } else if(ret == SHO_FAILED) {
+                            if (mState == mBroadcasting) {
+                                mTargetSHO.forceStopAudio = true;
+                                Log.d(TAG,"Previous state was broadcasting, moving to idle");
+                            }
                             transitionTo(mPrevState);
                         } else if(SHO_SUCCESS == ret) {
+                            Current.Device = Target.Device;
+                            Current.Profile = Target.Profile;
                             transitionTo(mTargetSHO.isBroadcast ? mBroadcasting : mActive);
                         } else if(ALREADY_ACTIVE == ret) {
                             transitionTo(mActive);
@@ -661,6 +679,7 @@ public class ActiveDeviceManagerService {
                 removeMessages(Event.DEACTIVATE_TIMEOUT);
                 mPrevState = mDeactivating;
                 mPrevActiveDevice =  Current.Device;
+                mTargetSHO.forceStopAudio = true;//TODO Check if needed
                 Current.Device = null;
                 Current.Profile = ApmConst.AudioProfiles.NONE; // Add profile value here
             }
@@ -772,8 +791,9 @@ public class ActiveDeviceManagerService {
                 }
 
                 apmNative.activeDeviceUpdate(Current.Device, Current.Profile, mAudioType);
+                broadcastActiveDeviceChange(Current.Device, AudioType.MEDIA);
                 //2 get Volume here
-        int rememberedVolume = 7;
+                int rememberedVolume = 15;
                 mAudioManager.handleBluetoothA2dpActiveDeviceChange(
                         Current.Device, BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
                           true, rememberedVolume);
