@@ -51,6 +51,7 @@ import com.android.settings.R;
 public class LEABluetoothGroupOptionsPreference extends Preference {
 
     private static final String TAG = "LEABluetoothGroupOptionsPreference";
+    private final ButtonInfo mBtnAddLeSrcGroup = new ButtonInfo();
     private final ButtonInfo mBtnConnect = new ButtonInfo();
     private final ButtonInfo mBtnForget = new ButtonInfo();
     private final ButtonInfo mBtnDisconnect = new ButtonInfo();
@@ -86,6 +87,7 @@ public class LEABluetoothGroupOptionsPreference extends Preference {
         super.onBindViewHolder(holder);
         holder.setDividerAllowedAbove(true);
         holder.setDividerAllowedBelow(true);
+        mBtnAddLeSrcGroup.mButton = (Button) holder.findViewById(R.id.id_btn_group_addle_source);
         mBtnConnect.mButton = (Button) holder.findViewById(R.id.id_btn_connect);
         mBtnForget.mButton = (Button) holder.findViewById(R.id.id_btn_forget);
         mBtnDisconnect.mButton = (Button) holder.findViewById(R.id.id_btn_disconnect);
@@ -94,6 +96,7 @@ public class LEABluetoothGroupOptionsPreference extends Preference {
         mTvSetId.mTextView = (TextView)holder.findViewById(R.id.id_tv_setid);
         mTvStatus.mTextView =(TextView)holder.findViewById(R.id.id_tv_status);
         mProgressScan.mProgress = (ProgressBar)holder.findViewById(R.id.id_progress_group_scan);
+        mBtnAddLeSrcGroup.setUpButton();
         mBtnConnect.setUpButton();
         mBtnForget.setUpButton();
         mBtnDisconnect.setUpButton();
@@ -102,6 +105,40 @@ public class LEABluetoothGroupOptionsPreference extends Preference {
         mTvSetId.setUpTextView();
         mTvStatus.setUpTextView();
         mProgressScan.setUpProgress();
+    }
+
+    public LEABluetoothGroupOptionsPreference setAddLeSourceGroupButtonVisible(boolean isVisible) {
+        if (isVisible != mBtnAddLeSrcGroup.mIsVisible) {
+            mBtnAddLeSrcGroup.mIsVisible = isVisible;
+            notifyChanged();
+        }
+        return this;
+    }
+
+    public LEABluetoothGroupOptionsPreference setAddLeSourceGroupButtonText(@StringRes int textResId) {
+        final String newText = getContext().getString(textResId);
+        if (!TextUtils.equals(newText, mBtnAddLeSrcGroup.mText)) {
+            mBtnAddLeSrcGroup.mText = newText;
+            notifyChanged();
+        }
+        return this;
+    }
+
+    public LEABluetoothGroupOptionsPreference setAddLeSourceGroupButtonEnabled(boolean isEnabled) {
+        if (isEnabled != mBtnAddLeSrcGroup.mIsEnabled) {
+            mBtnAddLeSrcGroup.mIsEnabled = isEnabled;
+            notifyChanged();
+        }
+        return this;
+    }
+
+    public LEABluetoothGroupOptionsPreference setAddLeSourceGroupButtonOnClickListener(
+        View.OnClickListener listener) {
+        if (listener != mBtnAddLeSrcGroup.mListener) {
+            mBtnAddLeSrcGroup.mListener = listener;
+            notifyChanged();
+        }
+        return this;
     }
 
     public LEABluetoothGroupOptionsPreference setConnectButtonVisible(boolean isVisible) {

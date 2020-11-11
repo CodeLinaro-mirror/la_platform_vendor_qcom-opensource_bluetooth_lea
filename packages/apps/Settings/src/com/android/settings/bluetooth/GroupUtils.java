@@ -43,14 +43,24 @@ import com.android.settingslib.bluetooth.CachedBluetoothDevice;
 import com.android.settingslib.bluetooth.CachedBluetoothDeviceManager;
 import com.android.settingslib.bluetooth.CsipClientProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
+import com.android.settings.R;
 
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.CoordinatedSet;
 import android.content.Context;
 import android.os.SystemProperties;
 import android.text.TextUtils;
 import android.util.Log;
+import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
+import com.android.settingslib.bluetooth.LocalBluetoothManager;
+import com.android.settingslib.bluetooth.BassclientProfile;
+import java.util.concurrent.FutureTask;
+import com.android.settings.core.SubSettingLauncher;
+import android.app.settings.SettingsEnums;
+import java.util.concurrent.ExecutionException;
+import android.os.Bundle;
 
 /**
  * GroupUtils is a helper class that contains various
@@ -73,6 +83,12 @@ public class GroupUtils {
     private static final String PROPERTY_CSIP= "persist.vendor.service.bt.leaudio";
     private boolean mIsCsipEnabled;
 
+    //BASS part
+    private boolean mAddLeSource = false;
+    protected LocalBluetoothProfileManager mProfileManager;
+    private LocalBluetoothManager mLocalBluetoothManager;
+    private  BassclientProfile mBassProfile = null;
+    private Context mContext;
     /*
      * Returns whether if the device is group device.
      */
@@ -129,6 +145,14 @@ public class GroupUtils {
         mCtx = ctx;
         mCacheDeviceNamanger = Utils.getLocalBtManager(mCtx).getCachedDeviceManager();
         isCsipEnabled();
+        mContext = ctx;
+        mLocalBluetoothManager = Utils.getLocalBtManager(mContext);
+        if (mLocalBluetoothManager == null) {
+            Log.e(TAG, "Bluetooth is not supported on this device");
+            return;
+        }
+        mProfileManager = mLocalBluetoothManager.getProfileManager();
+        mBassProfile = mProfileManager.getBassclientProfile();
     }
 
     private int getSetId(Preference preference) {
@@ -385,6 +409,44 @@ public class GroupUtils {
         }
         return list;
     }
+
+    public BluetoothDevice getAnyBassConnectedDevice (int setId) {
+         BluetoothDevice bassMemberDevice = null;
+
+         CoordinatedSet cSet = mCsipClientProfile.getCoordinatedSet(setId);
+         if (cSet == null) {
+             Log.e(TAG, "getAnyBassConnectedDevice: cset is null");
+            return null;
+         }
+         List<BluetoothDevice> setMembers = mCoordinatedSet.getCoordinatedSetMembers();
+         for (BluetoothDevice dev : setMembers) {
+             if (mBassProfile.getConnectionStatus(dev) == BluetoothProfile.STATE_CONNECTED) {
+                bassMemberDevice = dev;
+                break;
+             }
+         }
+         return bassMemberDevice;
+     }
+
+     void launchAddLeSourceGroup(int setId)
+     {    //Get any of the BASS Connected CSET member
+          BluetoothDevice mBassMemberDevice = getAnyBassConnectedDevice(setId);
+          final Bundle args = new Bundle();
+
+          args.putString(BluetoothAssistanceScanDetail.KEY_DEVICE_ADDRESS,
+                  mBassMemberDevice.getAddress());
+          args.putShort(BluetoothAssistanceScanDetail.KEY_GROUP_OP,
+                  (short)1);
+
+         new SubSettingLauncher(mContext)
+                 .setDestination(BluetoothAssistanceScanDetail.class.getName())
+                 .setArguments(args)
+                 .setTitleRes(R.string.bluetooth_search_broadcasters)
+                 .setSourceMetricsCategory(SettingsEnums.BLUETOOTH_DEVICE_PICKER)
+                  .launch();
+
+    }
+
 
     boolean connectGroup(int setId) {
         if (isValid()) {
