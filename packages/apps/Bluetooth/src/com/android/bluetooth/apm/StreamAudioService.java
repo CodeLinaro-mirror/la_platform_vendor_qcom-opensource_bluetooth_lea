@@ -123,13 +123,13 @@ public class StreamAudioService extends ProfileService {
         return mCapService.getGroup(device);
     }
 
-    public void onConnectionStateChange(BluetoothDevice device, int state, int audioType) {
+    public void onConnectionStateChange(BluetoothDevice device, int state, int audioType, boolean primeDevice) {
         MediaAudio mMediaAudio = MediaAudio.get();
         int profile = ApmConst.AudioFeatures.MAX_AUDIO_FEATURES;
         if(audioType == ApmConst.AudioFeatures.CALL_AUDIO) {
 
         } else if(audioType == ApmConst.AudioFeatures.MEDIA_AUDIO) {
-            mMediaAudio.onConnStateChange(device, state, ApmConst.AudioProfiles.BAP_MEDIA);
+            mMediaAudio.onConnStateChange(device, state, ApmConst.AudioProfiles.BAP_MEDIA, primeDevice);
         }
     }
 

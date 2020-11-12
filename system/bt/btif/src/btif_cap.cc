@@ -72,8 +72,8 @@
 #include "bta_api.h"
 #include <hardware/bt_pacs_client.h>
 #include "btif/include/btif_tmap.h"
-//TODO:#include "btif/include/btif_cap_source.h"
-bool btif_cap_source_start_session(const RawAddress& peer_address);
+#include "btif/include/btif_cap_source.h"
+/*bool btif_cap_source_start_session(const RawAddress& peer_address);
 bool btif_cap_source_restart_session(const RawAddress& old_peer_address,
                                       const RawAddress& new_peer_address);
 bool btif_cap_source_end_session(const RawAddress& peer_address);
@@ -86,7 +86,7 @@ bool btif_cap_source_restart_session(const RawAddress& old_peer_address,
                                       }
 bool btif_cap_source_end_session(const RawAddress& peer_address) {
 return true;
-}
+}*/
 /*****************************************************************************
  *  Constants & Macros
  *****************************************************************************/
@@ -586,7 +586,6 @@ class BtifCapInitiator {
           }
         }
         btif_cap_source_end_session(music_active_peer_);
-        //btif_cap_initiator_shutdown();
         music_active_peer_ = set_address;
         peer_ready_promise.set_value();
         return true;
@@ -1297,18 +1296,6 @@ void BtifCapStateMachine::StateIdle::OnEnter() {
 
   peer_.ClearAllFlags();
 
-  // Reset the active peer if this was the active peer and
-  // the Idle state was reentered
-  // SetActive cannot be reset to null unless all peers in
-  //active music group are disconnected for music
-  if (peer_.IsPeerActiveForMusic() && peer_.CanBeDeleted() &&
-      btif_cap_initiator.IsSetIdle(peer_.SetId())) {
-    std::promise<void> peer_ready_promise;
-    if (peer_.IsAcceptor()) {
-      btif_cap_initiator.SetCapActivePeer(RawAddress::kEmpty, CONTEXT_TYPE_MUSIC,
-                                          std::move(peer_ready_promise));
-    }
-  }
   // Delete peers that are re-entering the Idle state
   if (peer_.IsAcceptor()) {
     do_in_bta_thread(FROM_HERE, base::Bind(&BtifCapInitiator::DeleteIdlePeers,
@@ -1399,9 +1386,9 @@ void BtifCapStateMachine::StateOpening::OnEnter() {
   BTIF_TRACE_DEBUG("%s: Peer %s", __PRETTY_FUNCTION__,
                    peer_.PeerAddress().ToString().c_str());
 
-  // Inform the application that we are entering connecting state
-  btif_report_connection_state(peer_.PeerAddress(),
-                               BTCAP_CONNECTION_STATE_CONNECTING, peer_.GetContextType());
+  // application entered in connecting state when connect request comes at btif layer
+  //btif_report_connection_state(peer_.PeerAddress(),
+  //                             BTCAP_CONNECTION_STATE_CONNECTING, peer_.GetContextType());
 }
 
 void BtifCapStateMachine::StateOpening::OnExit() {
@@ -1441,14 +1428,6 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
         btif_report_connection_state(peer_.PeerAddress(), state, CONTEXT_TYPE_MUSIC);
         // Change state to OPENED
         BTIF_TRACE_DEBUG("%s: received connected state from BAP, move in opened state", __func__);
-        usleep(50000);
-        CodecConfig callback_config = {CodecIndex::CODEC_INDEX_SOURCE_LC3, CodecPriority::CODEC_PRIORITY_DEFAULT,
-                                     CodecSampleRate::CODEC_SAMPLE_RATE_48000,
-                                        CodecBPS::CODEC_BITS_PER_SAMPLE_24,
-                                     CodecChannelMode::CODEC_CHANNEL_MODE_STEREO, 0, 0, 0, 0};
-        btif_cap_report_source_codec_state(peer_.PeerAddress(), callback_config,
-                                        unicast_codecs_capabilities,
-                                         unicast_codecs_capabilities, CONTEXT_TYPE_MUSIC);
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateOpened);
       } else if (p_bta_data->state_info.stream_state == StreamState::CONNECTING) {
         BTIF_TRACE_DEBUG("%s: received connecting state from BAP, ignore", __func__);
@@ -1462,12 +1441,11 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
       uint16_t contextType = p_bta_data->state_info.stream_type.type;
       if (p_bta_data->state_info.stream_state == StreamState::DISCONNECTED) {
         btif_report_connection_state(peer_.PeerAddress(),
-                                   BTCAP_CONNECTION_STATE_DISCONNECTED, CONTEXT_TYPE_MUSIC);
+                                     BTCAP_CONNECTION_STATE_DISCONNECTED, CONTEXT_TYPE_MUSIC);
       } else {
         // do we need to update Disconnected when disconnecting evt is coming from BAP
         break;
       }
-
       if (contextType == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA) {
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateIdle);
       } else {
@@ -1509,6 +1487,14 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
        } else {
          BTIF_TRACE_DEBUG("%s: store configuration", __PRETTY_FUNCTION__);
        }
+       CodecConfig callback_config = {CodecIndex::CODEC_INDEX_SOURCE_LC3,
+                                      CodecPriority::CODEC_PRIORITY_DEFAULT,
+                                      CodecSampleRate::CODEC_SAMPLE_RATE_48000,
+                                        CodecBPS::CODEC_BITS_PER_SAMPLE_24,
+                                      CodecChannelMode::CODEC_CHANNEL_MODE_STEREO, 0, 0, 0, 0};
+       btif_cap_report_source_codec_state(peer_.PeerAddress(), callback_config,
+                                        unicast_codecs_capabilities,
+                                         unicast_codecs_capabilities, CONTEXT_TYPE_MUSIC);
       //Handle BAP START if reconfig comes in mid of streaming
       //peer_.SetStreamReconfigInfo(p_cap->cap_reconfig);
       //TODO: local capabilities
@@ -1581,7 +1567,7 @@ void BtifCapStateMachine::StateOpened::OnEnter() {
          alarm_is_scheduled(btif_cap_initiator.CapGroupProcedureTimer())) {
       BTIF_TRACE_DEBUG("%s: All locked and stop/suspend requested device have stopped, ack mm audio", __func__);
       btif_cap_check_and_cancel_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
-      /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+      tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
       if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
         btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
@@ -1589,7 +1575,7 @@ void BtifCapStateMachine::StateOpened::OnEnter() {
         btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
       } else {
         BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-      }*/
+      }
       btif_cap_check_and_start_lock_release_timer(btif_cap_initiator.MusicActiveCSetId());
     }
   }
@@ -1743,7 +1729,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
       if (peer_.CheckFlags(BtifCapPeer::kFlagPendingLocalSuspend)) {
         peer_.ClearFlags(BtifCapPeer::kFlagPendingLocalSuspend);
         BTIF_TRACE_DEBUG("%s: peer device is suspended, send MM any pending ACK", __func__);
-        /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+        tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
         if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
          btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
@@ -1751,7 +1737,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
           btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
         } else {
          BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-        }*/
+        }
         break;
       }
       if (p_cap->state_info.stream_state == StreamState::CONNECTED) {
@@ -1874,12 +1860,25 @@ void BtifCapStateMachine::StateStarted::OnEnter() {
   // Report that we have entered the Streaming stage. Usually, this should
   // be followed by focus grant. See update_audio_focus_state()
   btif_report_audio_state(peer_.PeerAddress(), BTCAP_AUDIO_STATE_STARTED, peer_.GetContextType());
+  if (alarm_is_scheduled(btif_cap_initiator.CapGroupProcedureTimer())) {
+    btif_cap_check_and_cancel_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
+    tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+    if (pending_cmd == A2DP_CTRL_CMD_STOP ||
+       pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
+      btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
+    } else if (pending_cmd == A2DP_CTRL_CMD_START) {
+      btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
+    } else {
+      BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
+    }
+  }
+#if 0
   if ((btif_cap_initiator.GetGroupLockStatus(peer_.SetId()) != BtifCapInitiator::kFlagStatusUnknown) &&
        alarm_is_scheduled(btif_cap_initiator.CapGroupProcedureTimer())) {
     BTIF_TRACE_DEBUG("%s: All locked and start requested device have started, ack mm audio", __func__);
     //in this case, we need to change channel mode to stereo
     btif_cap_check_and_cancel_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
-    /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+    tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
     if (pending_cmd == A2DP_CTRL_CMD_STOP ||
        pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
       btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
@@ -1887,23 +1886,10 @@ void BtifCapStateMachine::StateStarted::OnEnter() {
       btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
     } else {
       BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-    }*/
+    }
     btif_cap_check_and_start_lock_release_timer(btif_cap_initiator.MusicActiveCSetId());
   }
 
-  if (btif_cap_initiator.MusicActiveCSetId() == INVALID_SET_ID) {
-    /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
-    if (pending_cmd == A2DP_CTRL_CMD_STOP ||
-       pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
-      btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
-    } else if (pending_cmd == A2DP_CTRL_CMD_START) {
-      btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
-    } else {
-      BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-    }*/
-  }
-
-#if 0
   //Start the lock release timer here.
   if ((btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID) &&
       (btif_cap_initiator.GetGroupLockStatus(btif_cap_initiator.MusicActiveCSetId()) == BtifCapInitiator::kFlagStatusLocked)) {
@@ -2056,7 +2042,7 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
       if (peer_.CheckFlags(BtifCapPeer::kFlagPendingLocalSuspend)) {
         peer_.ClearFlags(BtifCapPeer::kFlagPendingLocalSuspend);
         BTIF_TRACE_DEBUG("%s: peer device is suspended, send MM any pending ACK", __func__);
-        /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+        tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
         if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
          btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
@@ -2064,7 +2050,7 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
           btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
         } else {
          BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-        }*/
+        }
       }
       if (alarm_is_scheduled(btif_cap_initiator.CapGroupProcedureTimer()))
         btif_cap_check_and_cancel_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
@@ -2328,7 +2314,7 @@ static void btif_cap_handle_evt(uint16_t event, char* p_param) {
         peer = btif_cap_initiator.FindOrCreatePeer(p_cap->bd_addr);
         if (peer == nullptr) {
         BTIF_TRACE_ERROR(
-            "%s: Cannot find or create peer for peer_address=%s"
+            "%s: Cannot find peer for peer_address=%s"
             ": event dropped: %s",
             __func__, p_cap->bd_addr.ToString().c_str(),
             event);
@@ -2353,7 +2339,7 @@ static void btif_cap_handle_evt(uint16_t event, char* p_param) {
     } break;
     case BTA_CAP_CONFIG_EVT: {
         tBTA_CAP_CONFIG_INFO* p_cap = (tBTA_CAP_CONFIG_INFO*)p_param;
-        peer = btif_cap_initiator.FindOrCreatePeer(p_cap->bd_addr);
+        peer = btif_cap_initiator.FindPeer(p_cap->bd_addr);
         if (peer == nullptr) {
         BTIF_TRACE_ERROR(
             "%s: Cannot find or create peer for peer_address=%s"
@@ -2365,7 +2351,7 @@ static void btif_cap_handle_evt(uint16_t event, char* p_param) {
     } break;
     case BTIF_CAP_RECONFIG_REQ_EVT: {
         tBTIF_CAP_RECONFIG* p_cap = (tBTIF_CAP_RECONFIG*)p_param;
-        peer = btif_cap_initiator.FindOrCreatePeer(p_cap->bd_addr);
+        peer = btif_cap_initiator.FindPeer(p_cap->bd_addr);
         if (peer == nullptr) {
         BTIF_TRACE_ERROR(
             "%s: Cannot find or create peer for peer_address=%s"
@@ -2425,7 +2411,7 @@ static void btif_cap_handle_bta_csip_event(uint16_t evt, char* p_param) {
                         btif_cap_initiator.GetCsipAppId());
       if (btif_cap_initiator.GetCsipAppId() != lock_status_param.app_id) {
         BTIF_TRACE_DEBUG("%s: app id mismatch ERROR!!! ", __func__);
-        /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+        tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
         if (pending_cmd == A2DP_CTRL_CMD_STOP ||
            pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
           btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -2433,7 +2419,7 @@ static void btif_cap_handle_bta_csip_event(uint16_t evt, char* p_param) {
           btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
         } else {
           BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-        }*/
+        }
         return;
       }
 
@@ -2471,7 +2457,7 @@ static void btif_cap_handle_bta_csip_event(uint16_t evt, char* p_param) {
             break;*/
         case LOCK_DENIED: {
             //proceed to discontinue use case;
-            /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+            tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
             if (pending_cmd == A2DP_CTRL_CMD_STOP ||
                pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
               btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -2479,13 +2465,13 @@ static void btif_cap_handle_bta_csip_event(uint16_t evt, char* p_param) {
               btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
             } else {
               BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-            }*/
+            }
             btif_cap_check_and_cancel_group_procedure_timer(lock_status_param.set_id);
             btif_cap_initiator.SetOrUpdateGroupLockStatus(lock_status_param.set_id, BtifCapInitiator::kFlagStatusUnlocked);
         } break;
         case INVALID_REQUEST_PARAMS: {
             BTIF_TRACE_DEBUG("%s: invalid lock request ", __func__);
-            /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+            tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
             if (pending_cmd == A2DP_CTRL_CMD_STOP ||
                pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
               btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -2493,7 +2479,7 @@ static void btif_cap_handle_bta_csip_event(uint16_t evt, char* p_param) {
               btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
             } else {
               BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-            }*/
+            }
             btif_cap_check_and_cancel_group_procedure_timer(lock_status_param.set_id);
             if (btif_cap_initiator.GetGroupLockStatus(lock_status_param.set_id) == BtifCapInitiator::kFlagStatusPendingLock)
               btif_cap_initiator.SetOrUpdateGroupLockStatus(lock_status_param.set_id, BtifCapInitiator::kFlagStatusUnlocked);
@@ -2524,8 +2510,8 @@ static void btif_cap_handle_csip_status_locked(std::vector<RawAddress> addr, uin
     BTIF_TRACE_ERROR("%s: vector size is empty", __func__);
     return;
   }
-  tA2DP_CTRL_CMD pending_cmd = A2DP_CTRL_CMD_START;//TODO: change to None
-  //pending_cmd =  btif_ahim_get_pending_command();
+  tA2DP_CTRL_CMD pending_cmd;// = A2DP_CTRL_CMD_START;//TODO: change to None
+  pending_cmd =  btif_ahim_get_pending_command();
   std::vector<RawAddress>::iterator itr;
   int req = 0;
   if (pending_cmd == A2DP_CTRL_CMD_START) {
@@ -2617,7 +2603,7 @@ static void btif_cap_initiator_group_procedure_timer_timeout(void *data) {
   }
 
   if (streaming_devices.size() > 0) {
-    /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+    tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
     if (pending_cmd == A2DP_CTRL_CMD_STOP ||
        pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
       btif_cap_source_on_suspended(A2DP_CTRL_ACK_SUCCESS);
@@ -2625,7 +2611,7 @@ static void btif_cap_initiator_group_procedure_timer_timeout(void *data) {
       btif_cap_on_started(A2DP_CTRL_ACK_SUCCESS);
     } else {
       BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-    }*/
+    }
     BTIF_TRACE_DEBUG("%s: Get music active setid: %d", __func__,
                         btif_cap_initiator.MusicActiveCSetId());
     btif_cap_check_and_start_lock_release_timer(btif_cap_initiator.MusicActiveCSetId());
@@ -2633,7 +2619,7 @@ static void btif_cap_initiator_group_procedure_timer_timeout(void *data) {
       // this case should continue with mono mode since all set members are not streaming
     }
   } else {
-    /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+    tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
     if (pending_cmd == A2DP_CTRL_CMD_STOP ||
        pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
       btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -2641,7 +2627,7 @@ static void btif_cap_initiator_group_procedure_timer_timeout(void *data) {
       btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
     } else {
       BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-    }*/
+    }
   }
 
   if (non_streaming_devices.size() > 0) //do we need to unlock and then disconnect ??
@@ -2979,7 +2965,7 @@ bool btif_cap_request_csip_lock(uint8_t setId) {
   tBTA_SET_LOCK_PARAMS lock_params; //need to do memset ?
   lock_params.app_id = btif_cap_initiator.GetCsipAppId();
   lock_params.set_id = cset_info.set_id;
-  lock_params.lock_value = 0x02;//For lock
+  lock_params.lock_value = LOCK_VALUE;//For lock
   lock_params.members_addr = cset_info.set_members;
   BTA_CsipSetLockValue (lock_params);
   btif_cap_initiator.SetLockFlags(BtifCapInitiator::kFlagStatusPendingLock);
@@ -3008,7 +2994,7 @@ bool btif_cap_request_csip_unlock(uint8_t setId) {
   tBTA_SET_LOCK_PARAMS lock_params; //need to do memset ?
   lock_params.app_id = btif_cap_initiator.GetCsipAppId();
   lock_params.set_id = cset_info.set_id;
-  lock_params.lock_value = 0x02;
+  lock_params.lock_value = UNLOCK_VALUE;//For Unlock
   lock_params.members_addr = cset_info.set_members;
   BTA_CsipSetLockValue (lock_params);
   btif_cap_initiator.SetLockFlags(BtifCapInitiator::kFlagStatusPendingUnlock);
@@ -3020,10 +3006,10 @@ bool btif_cap_request_csip_unlock(uint8_t setId) {
 void btif_cap_stream_start(void) {
   LOG_INFO(LOG_TAG, "%s", __func__);
   bool ret = false;
-  if (btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)) {
+  if (false/*btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)*/) {
     ret = btif_cap_request_csip_lock(btif_cap_initiator.MusicActiveCSetId());
     if (ret == false) {
-      /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+      tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
       if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
         btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -3031,16 +3017,28 @@ void btif_cap_stream_start(void) {
         btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
       } else {
         BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-      }*/
+      }
       return;
     }
     //call below in lock changed success CB
     //should be dispatched to list of peers in active music group.
     btif_cap_check_and_start_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
   } else {
-    //call below since no CSIP registered
-    btif_cap_initiator_dispatch_sm_event(btif_cap_initiator_music_active_peer(),
-                                   BTIF_CAP_START_STREAM_REQ_EVT);
+    int id = btif_cap_initiator.MusicActiveCSetId();
+    tBTA_CSIP_CSET cset_info; // need to do memset ?
+    memset(&cset_info, 0, sizeof(tBTA_CSIP_CSET));
+    cset_info = BTA_CsipGetCoordinatedSet(id);
+    std::vector<RawAddress>::iterator itr;
+    BTIF_TRACE_DEBUG("%s: size of set members %d", __func__, (cset_info.set_members).size());
+    if ((cset_info.set_members).size() > 0) {
+      for (itr =(cset_info.set_members).begin(); itr != (cset_info.set_members).end(); itr++) {
+         BTIF_TRACE_DEBUG("%s: Sending start request ", __func__);
+         BtifCapPeer* p = btif_cap_initiator.FindPeer(*itr);
+         if (p->IsConnected())
+           btif_cap_initiator_dispatch_sm_event(*itr, BTIF_CAP_START_STREAM_REQ_EVT);
+      }
+    }
+    btif_cap_check_and_start_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
   }
 }
 
@@ -3070,10 +3068,10 @@ void cap_do_suspend_in_main_thread(btif_cap_sm_event_t event) {
 void btif_cap_stream_stop(void) {
   LOG_INFO(LOG_TAG, "%s ", __func__);
   bool ret = false;
-  if (btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)) {
+  if (false /*btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)*/) {
     ret = btif_cap_request_csip_lock(btif_cap_initiator.MusicActiveCSetId());
     if (ret == false) {
-      /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+      tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
       if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
         btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -3081,7 +3079,7 @@ void btif_cap_stream_stop(void) {
         btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
       } else {
         BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-      }*/
+      }
       return;
     }
     btif_cap_check_and_start_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
@@ -3095,12 +3093,12 @@ void btif_cap_stream_stop(void) {
 void btif_cap_stream_suspend(void) {
   LOG_INFO(LOG_TAG, "%s", __func__);
   bool ret = false;
-  if (btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)) {
+  if (false /*btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)*/) {
     ret = btif_cap_request_csip_lock(btif_cap_initiator.MusicActiveCSetId());
     //call below in lock changed success CB.
     //should be dispatched to list of peers in active music group.
     if (ret == false) {
-      /*tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
+      tA2DP_CTRL_CMD pending_cmd = btif_ahim_get_pending_command();
       if (pending_cmd == A2DP_CTRL_CMD_STOP ||
          pending_cmd == A2DP_CTRL_CMD_SUSPEND) {
         btif_cap_source_on_suspended(A2DP_CTRL_ACK_FAILURE);
@@ -3108,14 +3106,26 @@ void btif_cap_stream_suspend(void) {
         btif_cap_on_started(A2DP_CTRL_ACK_FAILURE);
       } else {
         BTIF_TRACE_DEBUG("%s: no pending command to ack mm audio", __func__);
-      }*/
+      }
       return;
     }
     btif_cap_check_and_start_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
   } else {
-    //call below since no CSIP
-    btif_cap_initiator_dispatch_sm_event(btif_cap_initiator_music_active_peer(),
-                                  BTIF_CAP_SUSPEND_STREAM_REQ_EVT);
+    int id = btif_cap_initiator.MusicActiveCSetId();
+    tBTA_CSIP_CSET cset_info; // need to do memset ?
+    memset(&cset_info, 0, sizeof(tBTA_CSIP_CSET));
+    cset_info = BTA_CsipGetCoordinatedSet(id);
+    std::vector<RawAddress>::iterator itr;
+    BTIF_TRACE_DEBUG("%s: size of set members %d", __func__, (cset_info.set_members).size());
+    if ((cset_info.set_members).size() > 0) {
+      for (itr =(cset_info.set_members).begin(); itr != (cset_info.set_members).end(); itr++) {
+         BTIF_TRACE_DEBUG("%s: Sending suspend request ", __func__);
+         BtifCapPeer* p = btif_cap_initiator.FindPeer(*itr);
+         if (p->IsConnected())
+           btif_cap_initiator_dispatch_sm_event(*itr, BTIF_CAP_SUSPEND_STREAM_REQ_EVT);
+      }
+    }
+    btif_cap_check_and_start_group_procedure_timer(btif_cap_initiator.MusicActiveCSetId());
   }
 }
 
@@ -3197,7 +3207,7 @@ bt_status_t btif_cap_initiator_execute_service(bool enable) {
                                                 LOG(ERROR) << "Can't register CSIP module ";
                                                 return;
                                              }
-                                             LOG(ERROR) << __func__ << ": app id " << app_id;
+                                             BTIF_TRACE_DEBUG("App ID: %d", app_id);
                                              btif_cap_initiator.SetCsipAppId(app_id);
                                              btif_cap_initiator.SetCsipRegistration(true);} ));
     return BT_STATUS_SUCCESS;
@@ -3305,7 +3315,7 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
       BTIF_TRACE_DEBUG("%s: Filled CIG config ", __func__);
     }
 
-    for (uint8_t i = 0; i < 2 /*(cset_info.set_members).size()*/; i++) {
+    for (uint8_t i = 0; i < (uint8_t)(cset_info.size); i++) {
       //Currently it is a single size vector
       for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
         //currently we are making peer id as cis id and
@@ -3503,7 +3513,8 @@ void select_best_codec_config(const RawAddress& bd_addr, uint16_t context_type,
         BTIF_TRACE_DEBUG("%s: octetes per frame is out of bound: %d ", __func__, tmap_octets_per_frame);
         UpdateOctsPerFrame(&result_codec_config, tmap_octets_per_frame);
       } else {
-        UpdateOctsPerFrame(&result_codec_config, peer_max_octets_per_frame);
+        BTIF_TRACE_DEBUG("%s: octetes per frame is in limit update 100 octets: %d ", __func__, tmap_octets_per_frame);
+        UpdateOctsPerFrame(&result_codec_config, tmap_octets_per_frame);//TODO: make this as peer octets
       }
 
       UpdateCapVendorMetaData(&result_codec_config, peer_vendor_meta_data);

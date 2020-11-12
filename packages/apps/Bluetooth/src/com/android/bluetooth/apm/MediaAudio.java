@@ -38,6 +38,7 @@ import android.bluetooth.BluetoothUuid;
 import android.bluetooth.IBluetoothA2dp;
 
 import com.android.bluetooth.btservice.AdapterService;
+import com.android.bluetooth.btservice.ActiveDeviceManager;
 import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
@@ -312,6 +313,7 @@ public class MediaAudio {
     public BluetoothCodecStatus getCodecStatus(BluetoothDevice device) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
 
+        Log.i(TAG, "getCodecStatus: for device: " + device);
         if(device == null)
             return null;
         BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
@@ -319,6 +321,7 @@ public class MediaAudio {
             return mBapBroadcastService.getCodecStatus();
         }
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());
+        Log.i(TAG, "getCodecStatus: for mMediaDevice: " + mMediaDevice);
         if(mMediaDevice == null)
             return null;
         ActiveDeviceManagerService mActiveDeviceManager = ActiveDeviceManagerService.get();
@@ -554,6 +557,43 @@ public class MediaAudio {
         }
     }
 
+    public void onConnStateChange(BluetoothDevice device, int state, int profile, boolean isFirstMember) {
+        Log.w(TAG, "onConnStateChange: state:" + state + " for device " + device + " new group: " + isFirstMember);
+        if((state == BluetoothProfile.STATE_CONNECTED || state == BluetoothProfile.STATE_CONNECTING)
+                        && isFirstMember) {
+            StreamAudioService mStreamAudioService = StreamAudioService.getStreamAudioService();
+            BluetoothDevice groupDevice = mStreamAudioService.getDeviceGroup(device);
+            if(groupDevice != null) {
+                MediaDevice mMediaDevice = mMediaDevices.get(groupDevice.getAddress());
+                if(mMediaDevice == null) {
+                    mMediaDevice = new MediaDevice(groupDevice, profile, BluetoothProfile.STATE_CONNECTED);
+                    mMediaDevices.put(groupDevice.getAddress(), mMediaDevice);
+                } else {
+                    int profileIndex = mMediaDevice.getProfileIndex(profile);
+                    mMediaDevice.profileConnStatus[profileIndex] = BluetoothProfile.STATE_CONNECTED;
+                    mMediaDevice.deviceConnStatus = state;
+                }
+            }
+        } else if(isFirstMember && (state == BluetoothProfile.STATE_DISCONNECTING ||
+                        state == BluetoothProfile.STATE_DISCONNECTED)) {
+            StreamAudioService mStreamAudioService = StreamAudioService.getStreamAudioService();
+            BluetoothDevice groupDevice = mStreamAudioService.getDeviceGroup(device);
+            MediaDevice mMediaDevice = mMediaDevices.get(groupDevice.getAddress());
+            int prevState = BluetoothProfile.STATE_CONNECTED;
+Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
+            if(mMediaDevice != null) {
+                prevState = mMediaDevice.deviceConnStatus;
+                int profileIndex = mMediaDevice.getProfileIndex(profile);
+                mMediaDevice.profileConnStatus[profileIndex] = state;
+                mMediaDevice.deviceConnStatus = state;
+                Log.w(TAG, "onConnStateChange: device: " + groupDevice + " state = " +  mMediaDevice.deviceConnStatus); 
+            }
+            ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+            mDeviceManager.onDeviceConnStateChange(groupDevice, state, prevState,
+                            ApmConst.AudioFeatures.MEDIA_AUDIO);
+        }
+        onConnStateChange(device, state, profile);
+    }
     public void onStreamStateChange(BluetoothDevice device, int streamStatus) {
         int prevStatus;
         if(device == null)
@@ -577,7 +617,7 @@ public class MediaAudio {
 
     public void onCodecConfigChange(BluetoothDevice device,
             BluetoothCodecStatus codecStatus, int profile, boolean updateAudio) {
-        if(device == null)
+        if(device == null || codecStatus == null)
             return;
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());
         //BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
@@ -588,6 +628,10 @@ public class MediaAudio {
         }
         if (mMediaDevice != null) {
             int profileIndex = mMediaDevice.getProfileIndex(profile);
+            if(codecStatus.equals(mMediaDevice.mCodecStatus[profileIndex])) {
+                Log.w(TAG, "onCodecConfigChange: Codec already updated for the device");
+                return;
+            }
             mMediaDevice.mCodecStatus[profileIndex] = codecStatus;
             broadcastCodecStatus(device, codecStatus);
         }

@@ -55,6 +55,7 @@ import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothHeadset;
 import com.android.bluetooth.btservice.AdapterService;
+import com.android.bluetooth.btservice.ActiveDeviceManager;
 import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.hearingaid.HearingAidService;
@@ -156,7 +157,7 @@ public class ActiveDeviceManagerService {
                 sm[mAudioType].sendMessage(Event.REMOVE_DEVICE);
             }
         }
-        return true;
+        return false;
     }
 
     public boolean setActiveDevice(BluetoothDevice device, int mAudioType, boolean isUIReq) {
@@ -434,6 +435,7 @@ public class ActiveDeviceManagerService {
                                 == BluetoothProfile.STATE_CONNECTED);
                         /*TODO: Add profile check here*/
                         if(mAudioManager != null) {
+                            log("De-Activate Device " + mPrevActiveDevice + " Noisy Intent: " + suppressNoisyIntent);
                             mAudioManager.handleBluetoothA2dpActiveDeviceChange(
                                mPrevActiveDevice, BluetoothProfile.STATE_DISCONNECTED,
                                BluetoothProfile.A2DP, suppressNoisyIntent, -1);
@@ -513,6 +515,7 @@ public class ActiveDeviceManagerService {
 
                 if(Target.Device.equals(Current.Device) && Target.Profile == Current.Profile){
                     transitionTo(mActive);
+                    updatePending = false;
                     return;
                 }
 
@@ -565,6 +568,7 @@ public class ActiveDeviceManagerService {
                             transitionTo(mPrevState);
                         } else if(SHO_SUCCESS == ret) {
                             Current.Device = Target.Device;
+                            Current.absoluteDevice = Target.absoluteDevice;
                             Current.Profile = Target.Profile;
                             transitionTo(mTargetSHO.isBroadcast ? mBroadcasting : mActive);
                         } else if(ALREADY_ACTIVE == ret) {
@@ -599,6 +603,7 @@ public class ActiveDeviceManagerService {
                         if(Target.Device != null && Target.Device.equals(mDeviceProfileCombo.Device)) {
                             Current.Device = mDeviceProfileCombo.Device;
                             Current.Profile = Target.Profile;
+                            Current.absoluteDevice = Target.absoluteDevice;
                             transitionTo(mActive);
                         } else if (Target.Profile == ApmConst.AudioProfiles.BROADCAST_LE
                                     && Target.Profile == mDeviceProfileCombo.Profile) {
@@ -732,7 +737,7 @@ public class ActiveDeviceManagerService {
                     if(mAudioType == AudioType.MEDIA)
                         sendActiveDeviceMediaUpdate(Current);
                     else if(mAudioType == AudioType.VOICE)
-                        sendActiveDeviceVoiceUpdate(Current.Device, Current.Profile);
+                        sendActiveDeviceVoiceUpdate(Current);
                 }
             }
 
@@ -849,6 +854,8 @@ public class ActiveDeviceManagerService {
             apmNative.activeDeviceUpdate(Current.Device, Current.Profile, AudioType.MEDIA);
 
             broadcastActiveDeviceChange (Current.absoluteDevice, AudioType.MEDIA);
+            ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+            mDeviceManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.MEDIA_AUDIO);
             if(Current.Profile == ApmConst.AudioProfiles.A2DP) {
                 A2dpService mA2dpService = A2dpService.getA2dpService();
                 mA2dpService.broadcastActiveCodecConfig();
@@ -866,10 +873,15 @@ public class ActiveDeviceManagerService {
             updatePending = false;
         }
 
-        void sendActiveDeviceVoiceUpdate(BluetoothDevice device, int profile) {
-            broadcastActiveDeviceChange (device, AudioType.VOICE);
+        void sendActiveDeviceVoiceUpdate(DeviceProfileCombo Current) {
+            if(Current.Profile == ApmConst.AudioProfiles.HAP_BREDR) {
+                return;
+            }
+            broadcastActiveDeviceChange (Current.absoluteDevice, AudioType.VOICE);
+            ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+            mDeviceManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.CALL_AUDIO);
             VolumeManager mVolumeManager = VolumeManager.get();
-            mVolumeManager.onActiveDeviceChange(device, ApmConst.AudioFeatures.CALL_AUDIO);
+            mVolumeManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.CALL_AUDIO);
             updatePending = false;
         }
     }

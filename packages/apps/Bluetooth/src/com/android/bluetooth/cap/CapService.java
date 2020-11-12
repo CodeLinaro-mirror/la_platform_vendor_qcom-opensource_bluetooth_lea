@@ -70,7 +70,7 @@ import com.android.bluetooth.btservice.ServiceFactory;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
-
+import java.util.Iterator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -514,38 +514,37 @@ public class CapService extends ProfileService {
     public void handleCapDeviceStateChange(BluetoothDevice device, int state, int setid) {
         Log.d(TAG, "handleCapDeviceStateChange: device: " + device + ", state: " + state
                 + " Set id : " + setid);
+        Log.i(TAG, " Num of connected CAP devices: " + mCapDevices.size());
         boolean update = false;
-        if (device == null)
+        if (device == null || mCapDevices.size() == 0)
             return;
         BluetoothCapDevice capDevice = mCapDevices.get(device);
         //check if current active group address is same as this device group address
-        if (mGroupBdAddress != capDevice.mGrpDevice) {
+        if (capDevice != null && mGroupBdAddress != capDevice.mGrpDevice) {
             Log.d(TAG, "Inactive device is disconnected");
             update = true;
         }
-        if (capDevice != null) {
-            Log.i(TAG, "state " + state + " Num of connected pan devices: " + mCapDevices.size());
-            if (state == BluetoothProfile.STATE_DISCONNECTED) {
-                Log.d(TAG, "Remove Device from hash map");
-                mCapDevices.remove(device);
-            }
+        if (state == BluetoothProfile.STATE_DISCONNECTED) {
+            Log.d(TAG, "Remove Device from hash map");
+            mCapDevices.remove(device);
+        } else {
+            capDevice.mState = state;
+            Log.d(TAG, "Update state");
         }
-        if (mCapDevices.size() != 0) {
-            for (BluetoothDevice dm : mCapDevices.keySet()) {
-                BluetoothCapDevice d = mCapDevices.get(dm);
-                if (d.msetID == setid) {
-                    if (d.mState == BluetoothProfile.STATE_CONNECTED) {
-                        update = true;
-                        Log.d(TAG, "Atleast one member is connected, do not make active device as null");
-                        break;
-                    }
+        for (BluetoothDevice dm : mCapDevices.keySet()) {
+            BluetoothCapDevice d = mCapDevices.get(dm);
+            if (d.msetID == setid) {
+                if (d.mState == BluetoothProfile.STATE_CONNECTED) {
+                    update = true;
+                    Log.d(TAG, "Atleast one member is connected");
+                    break;
                 }
             }
         }
         if (!update) {
-            if (!mCapNativeInterface.setActiveDevice(null, 1)) {//send unknown context type
+            /*if (!mCapNativeInterface.setActiveDevice(null, 0)) {//send unknown context type
                 Log.w(TAG, "setActiveDevice(null): Cannot remove active device in native layer");
-            }
+            }*/
         }
     }
 
@@ -574,7 +573,52 @@ public class CapService extends ProfileService {
         if (DBG) {
             Log.d(TAG, "connect(): " + device);
         }
-
+        if (device.getAddress().contains("9E:8B:00:00:00")) {
+            Log.d(TAG, "Connect request for group");
+            byte[] addrByte = Utils.getByteAddress(device);
+            int set_id = addrByte[5];
+            CoordinatedSet set = mSetCoordinator.getCoordinatedSet(set_id);
+            List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
+            Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
+            if (i != null) {
+                while (i.hasNext()) {
+                    BluetoothDevice addr = i.next();
+                    Log.d(TAG, "connect member: " + addr);
+                    synchronized (mStateMachines) {
+                        if (!connectionAllowedCheckMaxDevices(addr)) {
+                            // when mMaxConnectedAudioDevices is one, disconnect current device first.
+                            if (mMaxConnectedAudioDevices == 1) {
+                                List<BluetoothDevice> sinks = getDevicesMatchingConnectionStates(
+                                        new int[] {BluetoothProfile.STATE_CONNECTED,
+                                                BluetoothProfile.STATE_CONNECTING,
+                                                BluetoothProfile.STATE_DISCONNECTING});
+                                for (BluetoothDevice sink : sinks) {
+                                    if (sink.equals(addr)) {
+                                        Log.w(TAG, "Connecting to device " + addr + " : disconnect skipped");
+                                        continue;
+                                    }
+                                    disconnect(sink, contextType);
+                                }
+                            } else {
+                                Log.e(TAG, "Cannot connect to " + addr + " : too many connected devices");
+                                return false;
+                            }
+                        }
+                        CapStateMachine smConnect = getOrCreateStateMachine(addr);
+                        if (smConnect == null) {
+                            Log.e(TAG, "Cannot connect to " + addr + " : no state machine");
+                            return false;
+                        }
+                        Message msg = smConnect.obtainMessage(CapStateMachine.CONNECT);
+                        msg.obj = preferredContext;
+                        msg.arg1 = contextType;
+                        msg.arg2 = profileType;
+                        smConnect.sendMessage(msg);
+                    }
+                }
+            }
+            return true;
+        }
         synchronized (mStateMachines) {
             if (!connectionAllowedCheckMaxDevices(device)) {
                 // when mMaxConnectedAudioDevices is one, disconnect current device first.
@@ -621,6 +665,31 @@ public class CapService extends ProfileService {
             Log.d(TAG, "disconnect(): " + device);
         }
 
+        if (device.getAddress().contains("9E:8B:00:00:00")) {
+            Log.d(TAG, "Disonnect request for group");
+            byte[] addrByte = Utils.getByteAddress(device);
+            int set_id = addrByte[5];
+            CoordinatedSet set = mSetCoordinator.getCoordinatedSet(set_id);
+            List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
+            Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
+            if (i != null) {
+                while (i.hasNext()) {
+                    BluetoothDevice addr = i.next();
+                    Log.d(TAG, "disconnect member: " + device);
+                    synchronized (mStateMachines) {
+                        CapStateMachine sm = mStateMachines.get(addr);
+                        if (sm == null) {
+                            Log.e(TAG, "Ignored disconnect request for " + addr + " : no state machine");
+                            return false;
+                        }
+                        Message msg = sm.obtainMessage(CapStateMachine.DISCONNECT);
+                        msg.obj = contextType;
+                        sm.sendMessage(msg);
+                    }
+                }
+                return true;
+            }
+        }
         synchronized (mStateMachines) {
             CapStateMachine sm = mStateMachines.get(device);
             if (sm == null) {
@@ -666,7 +735,7 @@ public class CapService extends ProfileService {
         /*int setId = mSetCoordinator.getRemoteSetId(device, CAP_UUID);
         CoordinatedSet set = mSetCoordinator.getCoordinatedSet(setId);
         isLockSupported = set.mLockSupport;*/
-        isLockSupported = mAdapterService.isCsipLockSupport(device);
+        //isLockSupported = mAdapterService.isCsipLockSupport(device);
         Log.d(TAG, "isLockSupportAvaible for:" + device + "returns " + isLockSupported);
         return isLockSupported;
     }
@@ -869,9 +938,6 @@ public class CapService extends ProfileService {
                 return;
             }
         }
-        if (mFactory.getAvrcpTargetService() != null) {
-            mFactory.getAvrcpTargetService().removeStoredVolumeForDevice(device);
-        }
         removeStateMachine(device);
     }
 
@@ -959,6 +1025,23 @@ public class CapService extends ProfileService {
         }
     }
 
+    public boolean isPeerDeviceConnected(BluetoothDevice device, int setid) {
+        boolean isConnected = false;
+        if (mCapDevices.size() != 0) {
+            for (BluetoothDevice dm : mCapDevices.keySet()) {
+                BluetoothCapDevice d = mCapDevices.get(dm);
+                if ((d.msetID == setid) && !Objects.equals(dm, device)) {
+                    if (d.mState == BluetoothProfile.STATE_CONNECTED) {
+                        isConnected = true;
+                        Log.d(TAG, "At least one member is in connected state");
+                        break;
+                    }
+                }
+            }
+        }
+        return isConnected;
+    }
+
     public boolean isCapPlaying(BluetoothDevice device) {
         enforceCallingOrSelfPermission(BLUETOOTH_PERM, "Need BLUETOOTH permission");
         if (DBG) {
@@ -975,18 +1058,29 @@ public class CapService extends ProfileService {
 
     public BluetoothDevice getGroup(BluetoothDevice device) {
         Log.d(TAG, "Get group address for (" + device + ")");
+        if (device.getAddress().contains("9E:8B:00:00:00")) {
+            Log.d(TAG, "Called for group address");
+            return device;
+        }
+        BluetoothDevice dm = null;
         enforceCallingOrSelfPermission(BLUETOOTH_PERM, "Need BLUETOOTH permission");
         if (mCapDevices != null) {
             Log.d(TAG, "Hash Map is not NULL");
             BluetoothCapDevice d = mCapDevices.get(device);
-            return d.mGrpDevice;
+            if (d != null)
+                dm = d.mGrpDevice;
         }
-        return mGroupBdAddress;
+        if (dm == null) {
+            Log.d(TAG, "Group address is NULL, make New");
+            int Id = mSetCoordinator.getRemoteDeviceSetId(device, null /*CAP_UUID*/); //TODO: UUID what to set ?
+            dm = makeGroupBdAddress(device, BluetoothProfile.STATE_DISCONNECTED, Id);
+        }
+        return dm;
     }
 
     public int setActiveDevice(BluetoothDevice device, int contextType, boolean playReq) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
-        Log.d(TAG, "setActiveDevice: " + device );
+        Log.d(TAG, "setActiveDevice: " + device + "play req: " + playReq);
         if (Objects.equals(device, mActiveDevice)) {
             Log.e(TAG, "setActiveDevice(" + device + "): already set to active ");
             return ActiveDeviceManagerService.ALREADY_ACTIVE;
@@ -1003,9 +1097,7 @@ public class CapService extends ProfileService {
     }
 
     private boolean setActiveDeviceCap(BluetoothDevice device, int contextType) {
-        if (device == null) {
-            return true;
-        }
+        Log.d(TAG, "setActiveDeviceCap: " +device);
         try {
             mCapNativeInterfaceLock.readLock().lock();
             if (mCapNativeInterface != null && !mCapNativeInterface.setActiveDevice(device, contextType)) {

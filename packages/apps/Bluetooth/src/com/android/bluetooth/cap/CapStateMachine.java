@@ -225,6 +225,7 @@ final class CapStateMachine extends StateMachine {
             }
             removeDeferredMessages(DISCONNECT);
             removeMessages(CSIP_LOCK_RELEASE_TIMEOUT);
+            removeMessages(GATT_CONNECTION_TIMEOUT);
             StreamAudioService service = StreamAudioService.getStreamAudioService();
             if (mLastMusicConnectionState != -1) {
                 // Don't broadcast during startup
@@ -237,7 +238,19 @@ final class CapStateMachine extends StateMachine {
                 // ensure when one device is disconnected, need to update the channel mode.
                 mCapService.updateLeaChannelMode(BluetoothA2dp.STATE_NOT_PLAYING, mDevice);
                 //Unlock, device state changed from connected to disconnected
-                if (mDeviceLocked) {
+                if (mDevice.getBondState() == BluetoothDevice.BOND_NONE) {
+                    Log.i(TAG, "Device is unpaired, update disconnected to APM" + mDevice);
+                    if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                        Log.d(TAG, "Peer device is already connected, not last member ");
+                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+                    } else {
+                        Log.d(TAG, "Last member to disconnect");
+                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
+                    }
+                    mDeviceLocked = false;
+                    //assuming disconneted state we are moving hence update CapDevice hash map
+                    mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
+                } else if (mDeviceLocked) {
                     Log.i(TAG, "UNLOCK device " + mDevice);
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                     members.add(mDevice);
@@ -247,8 +260,21 @@ final class CapStateMachine extends StateMachine {
                     Log.i(TAG, "Device is already UNLOCKED, Go for CSIP Disconnect " + mDevice);
                     mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
                 } else {
-                    Log.i(TAG, "Go for GATT Disconnect " + mDevice);
-                    mBluetoothGatt.disconnect();
+                    if (mBluetoothGatt != null) {
+                        mBluetoothGatt.disconnect();
+                        Log.i(TAG, "Go for GATT Disconnect " + mDevice);
+                    } else {
+                        Log.d(TAG, "mBluetoothGatt is NULL ");
+                        if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                            Log.d(TAG, "Peer device is already connected, not last member ");
+                            service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+                        } else {
+                            Log.d(TAG, "Last member to disconnect");
+                            service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
+                        }
+                        //assuming disconneted state we are moving hence update CapDevice hash map
+                        mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
+                    }
                 }
             }
         }
@@ -280,10 +306,15 @@ final class CapStateMachine extends StateMachine {
                         transitionTo(mConnecting);
                         break;
                     } else {
-                        if (!mCapNativeInterface.connectCap(mDevice, message.arg1, message.arg2, (int)message.obj)) {
+                        Log.d(TAG, "Lock support not available, go for GATT connect");
+                        mBluetoothGatt = mDevice.connectGatt(mCapService, false, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7);
+                        sendMessageDelayed(GATT_CONNECTION_TIMEOUT, GATT_CONNECTION_TIMEOUT_MS);
+                        transitionTo(mConnecting);
+                        /*if (!mCapNativeInterface.connectCap(mDevice, message.arg1, message.arg2, (int)message.obj)) {
                             Log.e(TAG, "Disconnected: error connecting to " + mDevice);
                             break;
                         }
+                        transitionTo(mConnecting);*/
                     }
                 } break;
 
@@ -293,7 +324,15 @@ final class CapStateMachine extends StateMachine {
                     if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
                         StreamAudioService service = StreamAudioService.getStreamAudioService();
-                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
+                        if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                            Log.d(TAG, "Peer device is already connected, not last member ");
+                            service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+                        } else {
+                            Log.d(TAG, "Last member to disconnect");
+                            service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
+                        }
+                        //assuming disconneted state we are moving hence update CapDevice hash map
+                        mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
                     }
                 } break;
 
@@ -304,11 +343,13 @@ final class CapStateMachine extends StateMachine {
                 case GATT_CONNECTION_TIMEOUT: {
                     Log.d(TAG, "GATT connection Timeout");
                 }
+
                 case CSIP_CONNECTION_STATE_CHANGED:
                     int state = (int)message.obj;
                     if (state == BluetoothProfile.STATE_DISCONNECTED)
                         mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
-                    mBluetoothGatt.disconnect();
+                    if (mBluetoothGatt != null)
+                        mBluetoothGatt.disconnect();
                     break;
 
                 case CSIP_LOCK_STATUS_RELEASED: {
@@ -392,9 +433,17 @@ final class CapStateMachine extends StateMachine {
             synchronized (this) {
                 mMusicConnectionState = BluetoothProfile.STATE_CONNECTING;
             }
+            mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
+            mGroupAddress = mCapService.getGroup(mDevice);
+            Log.d(TAG, "Group bd address  " + mGroupAddress);
+            mCapService.handleCapDeviceStateChange(mDevice, mMusicConnectionState, mSetId);
             StreamAudioService service = StreamAudioService.getStreamAudioService();
-            if (mCurrentContextType == CONTEXT_TYPE_MUSIC) {
-                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
+            if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                Log.d(TAG, "Peer device is already connected, not first member ");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+            } else {
+                Log.d(TAG, "First member of group to connect");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
             }
         }
 
@@ -449,14 +498,31 @@ final class CapStateMachine extends StateMachine {
                     removeMessages(GATT_CONNECTION_TIMEOUT);
                     int st = (int)message.obj;
                     if (st == BluetoothProfile.STATE_CONNECTED) {
+                        Log.d(TAG, "GATT connected, go for connect");
+                        if (!mCapNativeInterface.connectCap(mDevice, mCurrentContextType, mProfileType, mPreferredContext)) {
+                            Log.e(TAG, "Disconnected: error connecting to " + mDevice);
+                            break;
+                        }
+                    } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
+                        Log.d(TAG, "GATT Disconnected");
+                        StreamAudioService service = StreamAudioService.getStreamAudioService();
+                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+                        transitionTo(mDisconnected);
+                    }
+                    /*if (st == BluetoothProfile.STATE_CONNECTED) {
                         Log.d(TAG, "GATT connected, go for CSIP connect");
                         mSetCoordinator.connect(mCapService.mCsipAppId, mDevice);
                     } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
                         StreamAudioService service = StreamAudioService.getStreamAudioService();
-                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
-                    }
+                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+                    }*/
                 } break;
+
+                case GATT_CONNECTION_TIMEOUT: {
+                    Log.d(TAG, "GATT connection Timeout");
+                    transitionTo(mDisconnected);
+                }
 
                 case CSIP_CONNECTION_STATE_CHANGED: { 
                     int state = (int)message.obj;
@@ -539,7 +605,7 @@ final class CapStateMachine extends StateMachine {
                             transitionTo(mDisconnected);
                         }
                         mCsipLockRequested = false;
-                    }else {
+                    } else {
                         //lock is not requested from this device TODO: check if
                         Log.d(TAG, "Lock is not requested from this device: " + mDevice);
                         mDeviceLocked = true;
@@ -604,10 +670,8 @@ final class CapStateMachine extends StateMachine {
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_CONNECTED: {
-                    // start lock release timer
-                    sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
-                    mGroupAddress = mCapService.makeGroupBdAddress(mDevice, BluetoothProfile.STATE_CONNECTED, mSetId);
-                    Log.d(TAG, "Group bd address  " + mGroupAddress);
+                    // start lock release timer  TODO:when CSIP support is available
+                    //sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
                     transitionTo(mConnected);
                 } break;
 
@@ -637,9 +701,14 @@ final class CapStateMachine extends StateMachine {
             synchronized (this) {
                mMusicConnectionState = BluetoothProfile.STATE_DISCONNECTING;
             }
+            mCapService.handleCapDeviceStateChange(mDevice, mMusicConnectionState, mSetId);
             StreamAudioService service = StreamAudioService.getStreamAudioService();
-            if (mCurrentContextType == CONTEXT_TYPE_MUSIC) {
-                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
+            if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                Log.d(TAG, "Peer device is already connected, not last member ");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+            } else {
+                Log.d(TAG, "Last member to disconnect");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
             }
         }
 
@@ -710,20 +779,18 @@ final class CapStateMachine extends StateMachine {
                 case CapStackEvent.CONNECTION_STATE_DISCONNECTED: {
                     Log.w(TAG, "Disconnecting device disconnected " + mDevice);
                     //TODO: change later when voice case is added
-                    //assuming disconneted state we are moving hence update CapDevice hash map
-                    mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
                     transitionTo(mDisconnected);
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_CONNECTED: {
-                    sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
+                    //TODO:sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
                     // Reject the connection and stay in Disconnecting state
                     Log.w(TAG, "Incoming CAP Connected request rejected: " + mDevice);
                     mCapNativeInterface.disconnectCap(mDevice, contextType);
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_DISCONNECTING:
-                    service.onConnectionStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTING, CONTEXT_TYPE_MUSIC);
+                    service.onConnectionStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTING, CONTEXT_TYPE_MUSIC, false);
                     Log.d(TAG, "Updating disconnecting state to APM " + mDevice);
                     IsDisconnectRequested = false;
                     // We are already disconnecting, do nothing
@@ -745,10 +812,16 @@ final class CapStateMachine extends StateMachine {
             synchronized (this) {
                 mMusicConnectionState = BluetoothProfile.STATE_CONNECTED;
             }
+            mCapService.handleCapDeviceStateChange(mDevice, mMusicConnectionState, mSetId);
             StreamAudioService service = StreamAudioService.getStreamAudioService();
             removeDeferredMessages(CONNECT);
-            service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
-            service.onConnectionStateChange(mGroupAddress, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
+            if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                Log.d(TAG, "Peer device is already connected, not first member ");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
+            } else {
+                Log.d(TAG, "First member of group to connect");
+                service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
+            }
             service.onStreamStateChange(mDevice, BluetoothA2dp.STATE_NOT_PLAYING, CONTEXT_TYPE_MUSIC);
             // Each time a device connects, we want to re-check if it supports optional
             // codecs (perhaps it's had a firmware update, etc.) and save that state if
@@ -777,13 +850,20 @@ final class CapStateMachine extends StateMachine {
                     IsDisconnectRequested = true;
                     mContextTypeToDisconnect = (int)message.obj;
                     //check if disconnect is for individual context type
-                    mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); // TODO: UUID ?
+                    Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
+                    if (!mCapNativeInterface.disconnectCap(mDevice, mContextTypeToDisconnect)) { // this context Type is passed in disconnect api from APM
+                        Log.e(TAG, "error disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
+                        transitionTo(mDisconnected);
+                        break;
+                    }
+                    transitionTo(mDisconnecting);
+                    /*mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null); // TODO: UUID ?
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                     members.add(mDevice);
                     //setlockvalue takes device list
                     mCsipLockRequested = true;
                     mDeviceLocked = false;
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);
+                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);*/
                 } break;
 
                 case CSIP_LOCK_STATUS_LOCKED: {
@@ -793,6 +873,7 @@ final class CapStateMachine extends StateMachine {
                     int st = mCapService.getCsipConnectionState(mDevice);
                     Log.d(TAG, "Lock state changed:" + value);
                     if (value == BluetoothCsip.LOCK) {
+                        mDeviceLocked = true;
                         if (IsDisconnectRequested) {
                             Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
                             if (!mCapNativeInterface.disconnectCap(mDevice, mContextTypeToDisconnect)) { // this context Type is passed in disconnect api from APM
@@ -809,6 +890,12 @@ final class CapStateMachine extends StateMachine {
                         }
                     }
                 } break;
+
+                case CSIP_CONNECTION_STATE_CHANGED:
+                    int state = (int)message.obj;
+                    if (state == BluetoothProfile.STATE_DISCONNECTED)
+                        mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
+                    break;
 
                 case CSIP_LOCK_RELEASE_TIMEOUT:
                     //lock release individual ?
@@ -890,7 +977,7 @@ final class CapStateMachine extends StateMachine {
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_CONNECTED: {
-                    sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
+                    //TODO:sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
                     Log.w(TAG, "CAP CONNECTED event: " + mDevice);
                 } break;
 
@@ -983,13 +1070,20 @@ final class CapStateMachine extends StateMachine {
                     IsDisconnectRequested = true;
                     mContextTypeToDisconnect = (int)message.obj;
                     //check if disconnect is for individual context type
-                    mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); // TODO: UUID ?
+                    Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
+                    if (!mCapNativeInterface.disconnectCap(mDevice, mContextTypeToDisconnect)) { // this context Type is passed in disconnect api from APM
+                        Log.e(TAG, "error disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
+                        transitionTo(mDisconnected);
+                        break;
+                    }
+                    transitionTo(mDisconnecting);
+                    /*mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null); // TODO: UUID ?
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                     members.add(mDevice);
                     //setlockvalue takes device list
                     mCsipLockRequested = true;
                     mDeviceLocked = false;
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);
+                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);*/
                 } break;
 
                 case CSIP_LOCK_STATUS_LOCKED: {
@@ -999,6 +1093,7 @@ final class CapStateMachine extends StateMachine {
                     int st = mCapService.getCsipConnectionState(mDevice);
                     Log.d(TAG, "Lock state changed:" + value);
                     if (value == BluetoothCsip.LOCK) {
+                        mDeviceLocked = true;
                         if (IsDisconnectRequested) {
                             Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
                             if (!mCapNativeInterface.disconnectCap(mDevice, mContextTypeToDisconnect)) { // this context Type is passed in disconnect api from APM
@@ -1015,6 +1110,12 @@ final class CapStateMachine extends StateMachine {
                         }
                     }
                 } break;
+
+                case CSIP_CONNECTION_STATE_CHANGED:
+                    int state = (int)message.obj;
+                    if (state == BluetoothProfile.STATE_DISCONNECTED)
+                        mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
+                    break;
 
                 case CSIP_LOCK_RELEASE_TIMEOUT:
                     //lock release individual ?
@@ -1090,24 +1191,18 @@ final class CapStateMachine extends StateMachine {
         private void processConnectionEvent(int event, int contextType) {
             switch (event) {
                 case CapStackEvent.CONNECTION_STATE_DISCONNECTED: {
-                    sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
+                    //TODO: sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
                     Log.w(TAG, "Streaming device disconnected: " + mDevice);
                     transitionTo(mDisconnected);
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_CONNECTED: {
-                    sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
-                    Log.w(TAG, "CAP CONNECTED event: " + mDevice);
-                    StreamAudioService service = StreamAudioService.getStreamAudioService();
-                    if (contextType == CONTEXT_TYPE_MUSIC)
-                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
+                    //TODO: sendMessageDelayed(CSIP_LOCK_RELEASE_TIMEOUT, sCsipLockReleaseTimeoutMs);
+                    Log.w(TAG, "Ignored CAP CONNECTED event: " + mDevice);
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_CONNECTING: {
                     Log.w(TAG, "CAP CONNECTING event: " + mDevice);
-                    StreamAudioService service = StreamAudioService.getStreamAudioService();
-                    if (contextType == CONTEXT_TYPE_MUSIC)
-                        service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC);
                 } break;
 
                 case CapStackEvent.CONNECTION_STATE_DISCONNECTING: {
@@ -1165,6 +1260,8 @@ final class CapStateMachine extends StateMachine {
     BluetoothDevice getPeerDevice() {
         BluetoothDevice d = null;
         CoordinatedSet set = mSetCoordinator.getCoordinatedSet(mSetId);
+        if (set == null)
+            return d;
         Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
         if (i != null) {
             while (i.hasNext()) {
