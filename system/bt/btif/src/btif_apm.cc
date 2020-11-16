@@ -37,6 +37,11 @@
 
 #include "bt_common.h"
 #include "btif_common.h"
+#include "btif_ahim.h"
+
+#define A2DP_PROFILE 0x0001
+#define BROADCAST_BREDR 0x0400
+#define BROADCAST_LE 0x0800
 
 std::mutex apm_mutex;
 
@@ -77,15 +82,22 @@ uint16_t btif_get_content_control_id(btif_av_state_t audio_type);
 
 static void btif_update_active_device(uint16_t audio_type, char* param) {
   btif_apm_device_profile_combo_t new_device_profile;
-  if(audio_type >= BTIF_APM_AUDIO_TYPE_SIZE)
+  if(audio_type != BTIF_APM_AUDIO_TYPE_MEDIA)
     return;
 
   memcpy(&new_device_profile, param, sizeof(new_device_profile));
   active_device_profile[audio_type].peer_bda = new_device_profile.peer_bda;
   active_device_profile[audio_type].profile = new_device_profile.profile;
-  BTIF_TRACE_WARNING("%s() New Active Device: %s \n", __func__,
-                active_device_profile[audio_type].peer_bda.ToString().c_str());
-  /*Update AHIM here*/
+  BTIF_TRACE_WARNING("%s() New Active Device: %s, Profile: %x\n", __func__,
+                active_device_profile[audio_type].peer_bda.ToString().c_str(),
+                active_device_profile[audio_type].profile);
+  if(active_device_profile[audio_type].profile == A2DP_PROFILE) {
+    btif_ahim_update_current_profile(A2DP);
+  } else if(active_device_profile[audio_type].profile == BROADCAST_LE) {
+    btif_ahim_update_current_profile(BROADCAST);
+  } else {
+    btif_ahim_update_current_profile(CAP);
+  }
 }
 
 void btif_get_active_device(btif_av_state_t audio_type, RawAddress* peer_bda) {
