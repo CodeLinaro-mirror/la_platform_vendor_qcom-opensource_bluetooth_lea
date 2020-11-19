@@ -20,6 +20,7 @@ cc_library_static {
     name: "libbluetoothqti_jni_lea",
     defaults: ["libbluetoothqti_jni_lea_default"],
     srcs: [
+        "com_android_bluetooth_bap_broadcast.cpp",
         "com_android_bluetooth_csip_client.cpp",
     ],
 }
