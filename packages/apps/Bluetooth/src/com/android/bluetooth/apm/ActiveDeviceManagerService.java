@@ -407,7 +407,8 @@ public class ActiveDeviceManagerService {
                 case ApmConst.AudioProfiles.BROADCAST_LE:
                     //ret = SHO_SUCCESS;//broadcastService.setActiveDevice();
                     BapBroadcastService bapBroadcastService = BapBroadcastService.getBapBroadcastService();
-                    ret = bapBroadcastService.setActiveDevice(device);//broadcastService.setActiveDevice();
+                    if (bapBroadcastService != null)
+                        ret = bapBroadcastService.setActiveDevice(device);
                     break;
                 case ApmConst.AudioProfiles.HAP_BREDR:
                     HearingAidService hearingAidService = HearingAidService.getHearingAidService();
@@ -794,14 +795,15 @@ public class ActiveDeviceManagerService {
                 synchronized (this) {
                     mState = mBroadcasting;
                 }
-
-                apmNative.activeDeviceUpdate(Current.Device, Current.Profile, mAudioType);
-                broadcastActiveDeviceChange(Current.Device, AudioType.MEDIA);
-                //2 get Volume here
-                int rememberedVolume = 15;
-                mAudioManager.handleBluetoothA2dpActiveDeviceChange(
-                        Current.Device, BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
-                          true, rememberedVolume);
+                if (updatePending) {
+                    apmNative.activeDeviceUpdate(Current.Device, Current.Profile, mAudioType);
+                    broadcastActiveDeviceChange(Current.Device, AudioType.MEDIA);
+                    int rememberedVolume = 15;
+                    mAudioManager.handleBluetoothA2dpActiveDeviceChange(
+                            Current.Device, BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
+                            true, rememberedVolume);
+                    updatePending = false;
+               }
             }
 
             @Override

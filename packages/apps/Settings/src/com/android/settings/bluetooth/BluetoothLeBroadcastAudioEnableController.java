@@ -58,8 +58,8 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
 
     public static final String TAG = "BluetoothLeBroadcastAudioEnableController";
     public static final String BLUETOOTH_LE_BROADCAST_AUDIO_PROP = "persist.bluetooth.le_broadcast_audio";
-    public static final String KEY = "bluetooth_screen_broadcast_audio_enable";
-    private RestrictedSwitchPreference mPreference;
+    public static final String KEY_BROADCAST_ENABLE = "bluetooth_screen_broadcast_audio_enable";
+    private RestrictedSwitchPreference mPreference = null;
     private BluetoothAdapter mBluetoothAdapter;
     private boolean mState = false;
     private boolean reset_pending = false;
@@ -114,7 +114,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     private void updateState(boolean newState) {
         Log.d(TAG, "updateState req " + Boolean.toString(newState));
         if (newState != mState) {
-             mPreference.setEnabled(false);
+             if (mPreference != null) mPreference.setEnabled(false);
              Log.d(TAG, "updateState to " + Boolean.toString(newState));
              mBapBroadcastProfile.setBapBroadcastMode(newState);
         }
@@ -123,7 +123,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     private void onStateChanged(boolean newState) {
         Log.d(TAG, "onStateChanged " + Boolean.toString(newState));
         mState = newState;
-        mPreference.setChecked(mState);
+        if (mPreference != null) mPreference.setChecked(mState);
         if (mState == false && reset_pending == true) {
             reset_pending = false;
             updateState(true);
@@ -136,14 +136,14 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
 
         switch (newBtState) {
             case BluetoothAdapter.STATE_ON:
-                mPreference.setEnabled(true);
+                if (mPreference != null) mPreference.setEnabled(true);
                 break;
             case BluetoothAdapter.STATE_TURNING_ON:
             case BluetoothAdapter.STATE_OFF:
             case BluetoothAdapter.STATE_TURNING_OFF:
                 reset_pending = false;
                 onStateChanged(false);
-                mPreference.setEnabled(false);
+                if (mPreference != null) mPreference.setEnabled(false);
                 break;
         }
     }
@@ -154,11 +154,11 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
 
         switch (newBapState) {
             case BluetoothBapBroadcast.STATE_ENABLED:
-                mPreference.setEnabled(true);
+                if (mPreference != null) mPreference.setEnabled(true);
                 onStateChanged(true);
                 break;
             case BluetoothBapBroadcast.STATE_DISABLED:
-                mPreference.setEnabled(true);
+                if (mPreference != null) mPreference.setEnabled(true);
                 onStateChanged(false);
                 break;
         }
@@ -176,7 +176,8 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
 
     @Override
     public String getPreferenceKey() {
-        return KEY;
+        Log.d(TAG, "getPreferenceKey");
+        return KEY_BROADCAST_ENABLE;
     }
 
     @Override

@@ -150,7 +150,6 @@ public class BapBroadcastService extends ProfileService {
     TrackMetadata mTrackMetadata;
     private String mBapBAAddress = "FA:CE:FA:CE:FA:CE";
     ActiveDeviceManagerService mActiveDeviceManager;
-    //private UUID BAAS_UUID = UUID.fromString("00008FAB-0000-1000-8000-00805F9B34FB");
     public static UUID BROADCAST_AUDIO_UUID = UUID.fromString("00008FDD-0000-1000-8000-00805F9B34FB");
     public static UUID BASIC_AUDIO_UUID = UUID.fromString("00008FDC-0000-1000-8000-00805F9B34FB");
     private BapBase mBapBase;
@@ -170,6 +169,7 @@ public class BapBroadcastService extends ProfileService {
     private static final int MSG_FROM_NATIVE_ENCRYPTION_KEY = 12;
     private static final int MSG_FROM_NATIVE_BROADCAST_AUDIO_STATE = 13;
     private static final int MSG_FROM_NATIVE_SETUP_BIG = 14;
+    private static final int MSG_UPDATE_BROADCAST_STATE = 15;
     @Override
     protected IProfileServiceBinder initBinder() {
         return new BluetoothBapBroadcastBinder(this);
@@ -266,7 +266,6 @@ public class BapBroadcastService extends ProfileService {
             Log.w(TAG, "stop() called before start()");
             return true;
         }
-        //removeActiveDevice();
         notifyBroadcastEnabled(false);
         if (mIsAdvertising) {
            mBroadcastAdvertiser.stopBapBroadcastAdvertising();
@@ -402,10 +401,11 @@ public class BapBroadcastService extends ProfileService {
                     }
                     if (mBroadcastState == BluetoothBapBroadcast.STATE_DISABLED) {
                         if (goingDown) {
-                            mBIGHandle = -1;
-                            mBroadcastAdvertiser.stopBapBroadcastAdvertising();
-                            break;
+                            notifyBroadcastEnabled(false);
                         }
+                        mBIGHandle = -1;
+                        mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+                        break;
                     }
                     if (prev_state != mBroadcastState)
                         broadcastState(mBroadcastState, prev_state);
@@ -426,17 +426,8 @@ public class BapBroadcastService extends ProfileService {
                 case MSG_FROM_NATIVE_CODEC_STATE:
                     mCodecStatus = (BluetoothCodecStatus)msg.obj;
                     if (IsCodecConfigChanged(mCodecStatus.getCodecConfig())) {
-                        //mConfigUpdateRequired = true; //update MM with codec config change
-                        //mCodecConfig = mCodecStatus.getCodecConfig();
                         mBapCodecConfig.updateBapCodecConfig(mCodecStatus.getCodecConfig());
                         mBapBase.populateBase();
-                        /*synchronized (mBapBroadcastLock) {
-                            if (mAudioManager != null) {
-                                mAudioManager.handleBluetoothA2dpActiveDeviceChange(mBapBADevice,
-                                            BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
-                                            true, -1);
-                            }
-                        }*/
                     }
                     broadcastCodecConfig(mCodecStatus);
                     mMediaAudio = MediaAudio.get();
@@ -462,10 +453,6 @@ public class BapBroadcastService extends ProfileService {
                     }
                     //Broadcast encyption key set
                     broadcastEncryptionkeySet();
-                    //If state is configured, call create BIG
-                    if (mBroadcastState == BluetoothBapBroadcast.STATE_ENABLED) {
-                       //Create BIG
-                    }
                   }
                   break;
                 case MSG_FROM_NATIVE_SETUP_BIG:
@@ -478,12 +465,7 @@ public class BapBroadcastService extends ProfileService {
                         mBroadcastAdvertiser.updatePAwithBase();
                     } else {
                         Log.d(TAG, "BIG terminated");
-                        if (mIsAdvertising &&
-                            (!mBapBADeviceIsActive ||
-                            mBroadcastState == BluetoothBapBroadcast.STATE_DISABLING)) {
-                            Log.d(TAG,"Broadcast disabling");
-                            mBroadcastAdvertiser.stopBapBroadcastAdvertising();
-                        }
+                        mBIGHandle = -1;
                         //Clean up mBapBisInfo List
                         mBapBisInfo.clear();
                     }
@@ -493,6 +475,12 @@ public class BapBroadcastService extends ProfileService {
                     mBroadcastAudioState = msg.arg1;
                     if (prevState != mBroadcastAudioState)
                         broadcastAudioState(mBroadcastAudioState, prevState);
+                    break;
+                case MSG_UPDATE_BROADCAST_STATE:
+                    prev_state = msg.arg1;
+                    mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                    Log.d(TAG,"MSG_UPDATE_BROADCAST_STATE");
+                    broadcastState(mBroadcastState, prev_state);
                     break;
                 default:
                   Log.e(TAG,"unknown message msg.what = " + msg.what);
@@ -590,49 +578,49 @@ public class BapBroadcastService extends ProfileService {
         String isMono = SystemProperties.get("persist.vendor.btstack.enable.bap_ba_mono");
         Log.d(TAG,"buildCodecConfig:" + config_id + " index: " + index);
         switch(index) {
-            case 0:
+            case 0: //16_2
                 sr = BluetoothCodecConfig.SAMPLE_RATE_16000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1001;//32kbps
                 codecspecific2 = 1;
                 break;
-            case 1:
+            case 1: //24_2
                 sr = BluetoothCodecConfig.SAMPLE_RATE_24000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
-                codecspecific1 = 1002;//32kbps
+                codecspecific1 = 1002;//48kbps
                 codecspecific2 = 1;
                 break;
-            case 2:
+            case 2: //48_1
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1004;//80kbps
                 codecspecific2 = 0;
                 break;
-            case 3:
+            case 3: //48_2
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1004;//80kbps
                 codecspecific2 = 1;
                 break;
-            case 4:
+            case 4: //48_3
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1006;//96kbps
                 codecspecific2 = 0;
                 break;
-            case 5:
+            case 5: //48_4
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1006;//96kbps
                 codecspecific2 = 1;
                 break;
-            case 6:
+            case 6: //48_5
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1007;//124kbps
                 codecspecific2 = 0;
                 break;
-            case 7:
+            case 7: //48_6
                 sr = BluetoothCodecConfig.SAMPLE_RATE_48000;
                 //ch_mode = BluetoothCodecConfig.CHANNEL_MODE_STEREO;
                 codecspecific1 = 1007;//124kbps
@@ -834,22 +822,11 @@ public class BapBroadcastService extends ProfileService {
             Log.d (TAG,"removeActiveDevice: mBapBADeviceIsActive is false, already removed");
             return;
         }
-        /*BluetoothDevice a2dpDevice = null;
-        final A2dpService a2dpService = mFactory.getA2dpService();
-        if (a2dpService != null) {
-            a2dpDevice = a2dpService.getActiveDevice();
-        }
-        if (mBapBADeviceIsActive == true && a2dpDevice == null) {
-            synchronized (mBapBroadcastLock) {
-                mAudioManager.handleBluetoothA2dpActiveDeviceChange(
-                    mBapBADevice, BluetoothProfile.STATE_DISCONNECTED,
-                    BluetoothProfile.A2DP, false, -1);
-            }
-        }*/
-        //Notify stack
         mBapBADeviceIsActive = false;
         synchronized (mBapBroadcastLock) {
-            if (mIsAdvertising) {
+            if (mIsAdvertising &&
+               (mBroadcastState == BluetoothBapBroadcast.STATE_ENABLED ||
+                mBroadcastState == BluetoothBapBroadcast.STATE_STREAMING)) {
                 mBapBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
                 //mBroadcastAdvertiser.stopBapBroadcastAdvertising();
             }
@@ -857,7 +834,7 @@ public class BapBroadcastService extends ProfileService {
                 Log.d(TAG,"SetActiveNative failed");
             }
         }
-        notifyBroadcastEnabled(false);
+        //notifyBroadcastEnabled(false);
     }
 
     public BluetoothCodecStatus getCodecStatus() {
@@ -870,7 +847,6 @@ public class BapBroadcastService extends ProfileService {
         if (device == null) {
             removeActiveDevice();
             return ActiveDeviceManagerService.SHO_SUCCESS;
-            //return true;
         }
         if (!Objects.equals(device, mBapBADevice)) {
             Log.d(TAG,"setActiveDevice: Not a Broadcast device");
@@ -879,11 +855,8 @@ public class BapBroadcastService extends ProfileService {
         if (!mBapBroadcastNativeInterface.setActiveDevice(true, mAdvertisingSet.getAdvertiserId())) {
             Log.d(TAG,"SetActiveNative failed");
             return ActiveDeviceManagerService.SHO_FAILED;
-            //return false;
         }
-        //Broadcast active device set
         mBapBADeviceIsActive = true;
-
 
         return ActiveDeviceManagerService.SHO_SUCCESS;
     }
@@ -1029,7 +1002,6 @@ public class BapBroadcastService extends ProfileService {
                         mHandler.obtainMessage(MSG_SET_BROADCAST_ACTIVE);
                     mHandler.sendMessageDelayed(msg,600);
                 } else {
-                    //setActiveDevice(mBapBADevice);
                     notifyBroadcastEnabled(true);
                 }
                 int mChMode = mCodecConfig.getChannelMode();
@@ -1053,13 +1025,17 @@ public class BapBroadcastService extends ProfileService {
         @Override
         public void onAdvertisingSetStopped(AdvertisingSet advertisingSet) {
             Log.i(TAG, "onAdvertisingSetStopped advertisingSet: " + advertisingSet);
-            //mAdvertisingSignal.countDown();
             mIsAdvertising = false;
             int prev_state = mBroadcastState;
-            mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
-            broadcastState(mBroadcastState, prev_state);
-            //removeActiveDevice();
-            notifyBroadcastEnabled(false);
+            if (goingDown) {
+                Message msg = mHandler.obtainMessage(MSG_UPDATE_BROADCAST_STATE,
+                               BluetoothBapBroadcast.STATE_DISABLING);
+                mHandler.sendMessageDelayed(msg,500);
+                goingDown = false;
+            } else {
+                mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                broadcastState(mBroadcastState, prev_state);
+            }
         }
 
         @Override

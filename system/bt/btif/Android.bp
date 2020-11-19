@@ -22,11 +22,14 @@ cc_defaults {
         "vendor/qcom/opensource/commonsys/system/bt/btif/include",
         "vendor/qcom/opensource/commonsys/system/bt/bta/include",
         "vendor/qcom/opensource/commonsys/system/bt/bta/sys",
+        "system/bt/common",
+        "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt/btif/include",
         "vendor/qcom/opensource/commonsys/bluetooth_lea/system/bt/bta/include",
         "vendor/qcom/opensource/commonsys/bluetooth_lea/vhal/include",
     ],
     shared_libs: [
         "libcutils",
+        "vendor.qti.hardware.bluetooth_audio@2.0",
     ],
     header_libs: ["libbluetooth_headers"],
     cflags: ["-DBUILDCFG"],
@@ -38,6 +41,7 @@ cc_library_static {
     name: "libbt-btif_qti_lea",
     defaults: ["fluoride_btif_defaults_qti_lea"],
     srcs: [
+        "src/btif_bap_broadcast.cc",
         "src/btif_csip.cc",
     ],
 }
