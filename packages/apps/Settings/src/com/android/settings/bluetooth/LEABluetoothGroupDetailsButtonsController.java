@@ -104,6 +104,19 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
         mGroupOptions.setRefreshButtonOnClickListener((View) -> onRefreshButtonPressed());
         mGroupOptions.setRefreshButtonVisible(false);
         mIsUpdate = true;
+
+        BluetoothDevice bassMemberDevice = mGroupUtils.getAnyBassConnectedDevice(mSetId);
+        boolean addLeSource = false;
+         if (bassMemberDevice != null) {
+            //atleast one of the member BASS is connected enable "Add LE source"
+            addLeSource = true;
+         }
+         mGroupOptions.setAddLeSourceGroupButtonText(R.string.addle_source_group);
+         mGroupOptions.setAddLeSourceGroupButtonEnabled(addLeSource);
+         mGroupOptions.setAddLeSourceGroupButtonVisible(addLeSource);
+         if (addLeSource) {
+             mGroupOptions.setAddLeSourceGroupButtonOnClickListener((View) -> onAddLeSourceGroupButtonPressed());
+         }
     }
 
     @Override
@@ -149,6 +162,9 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
             refresh();
         }
     }
+    private void onAddLeSourceGroupButtonPressed() {
+        mGroupUtils.launchAddLeSourceGroup(mSetId);
+    }
     @Override
     public void onStop() {
         if (DBG) {
@@ -185,6 +201,9 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
 
     @Override
     protected void refresh() {
+        if (DBG) {
+            Log.d(TAG, " refresh");
+        }
         boolean isBusy = false;
         boolean showConnect = false;
         boolean showDisconnect = false;
@@ -233,6 +252,19 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
         mGroupOptions.setConnectButtonVisible(showConnect);
         mGroupOptions.setTvStatusVisible(isActive);
         mIsUpdate = false;
+
+        BluetoothDevice bassMemberDevice = mGroupUtils.getAnyBassConnectedDevice(mSetId);
+        boolean addLeSource = false;
+         if (bassMemberDevice != null) {
+            //atleast one of the member BASS is connected enable "Add LE source"
+            addLeSource = true;
+         }
+         mGroupOptions.setAddLeSourceGroupButtonText(R.string.addle_source_group);
+         mGroupOptions.setAddLeSourceGroupButtonEnabled(addLeSource);
+         mGroupOptions.setAddLeSourceGroupButtonVisible(addLeSource);
+         if (addLeSource) {
+             mGroupOptions.setAddLeSourceGroupButtonOnClickListener((View) -> onAddLeSourceGroupButtonPressed());
+         }
     }
 
     @Override
