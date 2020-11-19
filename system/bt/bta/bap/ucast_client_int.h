@@ -917,6 +917,8 @@ class UstreamManager {
          ascs_client(ascs_client), cis_intf(cis_intf),
          ucl_callbacks(callbacks) {
      pacs_state = ConnectionState::DISCONNECTED;
+     gatt_pending_data.pacs_pending_cmd = GattPendingCmd::NONE;
+     gatt_pending_data.ascs_pending_cmd = GattPendingCmd::NONE;
      ascs_state = GattState::DISCONNECTED;
    }
 
