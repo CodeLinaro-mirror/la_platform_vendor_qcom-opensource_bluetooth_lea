@@ -52,10 +52,10 @@ import android.os.IBinder;
 import android.os.ParcelUuid;
 import android.util.Log;
 import android.os.Message;
-import android.bluetooth.BluetoothCsipCallbacks;
-import com.android.bluetooth.csipclient.CsipService;
-import android.bluetooth.CoordinatedSet;
-import android.bluetooth.BluetoothCsip;
+//import android.bluetooth.BluetoothCsipCallbacks;
+//import com.android.bluetooth.csipclient.CsipService;
+//import android.bluetooth.CoordinatedSet;
+//import android.bluetooth.BluetoothCsip;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
 import com.android.internal.util.State;
 import com.android.internal.util.StateMachine;
@@ -997,7 +997,7 @@ public class CapService extends ProfileService {
         }
     }
 
-    private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
+    /*private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
         public void onCsipAppRegistered(int status, int appId) {
             Log.d(TAG, "onCsipAppRegistered, status: " + status + "appId: " + appId);
             if (status == 0) {
@@ -1145,7 +1145,7 @@ public class CapService extends ProfileService {
                     }
                 } break;*/
 
-                case INVALID_VALUE:
+                /*case INVALID_VALUE:
                     break;
             }
         }
@@ -1159,7 +1159,7 @@ public class CapService extends ProfileService {
         //public void onNewSetFound (int setId,  BluetoothDevice device, UUID uuid) {     }
 
         //public void onLockStatusFetched (int setId, int lockStatus) {    }
-    };
+    }; */
 
     public CsipManager getCsipManager(){
         return mCsipManager;
@@ -1172,18 +1172,18 @@ public class CapService extends ProfileService {
         int mCsipAppid;
 
         CsipManager() {
-            LOCK = BluetoothCsip.LOCK;
-            UNLOCK = BluetoothCsip.UNLOCK;
+            //LOCK = BluetoothCsip.LOCK;
+            //UNLOCK = BluetoothCsip.UNLOCK;
 
             registerCsip();
         }
 
-        CsipManager(BluetoothCsipCallbacks callbacks) {
+        /*CsipManager(BluetoothCsipCallbacks callbacks) {
             LOCK = BluetoothCsip.LOCK;
             UNLOCK = BluetoothCsip.UNLOCK;
 
             registerCsip(callbacks);
-        }
+        }*/
 
         void updateAppId(int id) {
             mCsipAppid = id;
@@ -1194,58 +1194,59 @@ public class CapService extends ProfileService {
         }
 
         void registerCsip() {
-            CsipService mCsipService = CsipService.getCsipService();
+            /*CsipService mCsipService = CsipService.getCsipService();
             if(mCsipService != null) {
                 Log.i(TAG, "mCsipService is not null, register");
                 mCsipService.registerCsipModule(mBluetoothCsipCallbacks);
-            }
+            }*/
         }
 
-        void registerCsip(BluetoothCsipCallbacks callbacks) {
+        /*void registerCsip(BluetoothCsipCallbacks callbacks) {
             CsipService mCsipService = CsipService.getCsipService();
             if(mCsipService != null) {
                 Log.i(TAG, "mCsipService is not null, register " + callbacks);
                 mCsipService.registerCsipModule(callbacks);
             }
-        }
+        }*/
 
         void unregisterCsip() {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.unregisterCsipModule(mCsipAppid);
+            //CsipService mCsipService = CsipService.getCsipService();
+            //mCsipService.unregisterCsipModule(mCsipAppid);
         }
 
         void connectCsip(BluetoothDevice device) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.connect(mCsipAppid, device);
+            //CsipService mCsipService = CsipService.getCsipService();
+            //mCsipService.connect(mCsipAppid, device);
         }
 
         void disconnectCsip(BluetoothDevice device) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.disconnect(mCsipAppid, device);
+            //CsipService mCsipService = CsipService.getCsipService();
+            //mCsipService.disconnect(mCsipAppid, device);
         }
 
         void setLock(int setId, List<BluetoothDevice> devices, int lockVal) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.setLockValue(mCsipAppid, setId, devices, lockVal);
+            //CsipService mCsipService = CsipService.getCsipService();
+            //mCsipService.setLockValue(mCsipAppid, setId, devices, lockVal);
         }
 
-        CoordinatedSet getCsipSet(int setId) {
+        /*CoordinatedSet getCsipSet(int setId) {
             CsipService mCsipService = CsipService.getCsipService();
             return mCsipService.getCoordinatedSet(setId);
-        }
+            return null;
+        }*/
 
         List<BluetoothDevice> getSetMembers(int setId) {
-            CoordinatedSet set = getCsipSet(setId);
+            /*CoordinatedSet set = getCsipSet(setId);
             if(set != null)
-                return set.getCoordinatedSetMembers();
+                return set.getCoordinatedSetMembers();*/
 
             return null;
         }
 
         int getCsipSetId(BluetoothDevice device, ParcelUuid uuid) {
-            CsipService mCsipService = CsipService.getCsipService();
-            return mCsipService.getRemoteDeviceSetId(device, uuid);
-            //return -1;
+            //CsipService mCsipService = CsipService.getCsipService();
+            //return mCsipService.getRemoteDeviceSetId(device, uuid);
+            return -1;
         }
     }
 }
