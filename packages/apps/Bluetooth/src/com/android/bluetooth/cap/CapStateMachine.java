@@ -62,10 +62,6 @@ import java.util.Objects;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Iterator;
-import com.android.bluetooth.csipclient.CsipService;
-import android.bluetooth.BluetoothCsipCallbacks;
-import android.bluetooth.CoordinatedSet;
-import android.bluetooth.BluetoothCsip;
 import com.android.bluetooth.apm.ApmConst;
 import com.android.bluetooth.apm.StreamAudioService;
 
@@ -128,7 +124,6 @@ final class CapStateMachine extends StateMachine {
 
     private boolean IsDisconnectRequested = false;
     private boolean IsReconfigRequested = false;
-    private CsipService mSetCoordinator = CsipService.getCsipService();
     private int mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
     private boolean mDeviceLocked = false;
     private boolean mCsipLockRequested = false;
@@ -254,11 +249,11 @@ final class CapStateMachine extends StateMachine {
                     Log.i(TAG, "UNLOCK device " + mDevice);
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                     members.add(mDevice);
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.UNLOCK);
+                    mCapService.getCsipManager().setLock(mSetId, members, mCapService.getCsipManager().UNLOCK);
                     mDeviceLocked = false;
                 } else if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED) {
                     Log.i(TAG, "Device is already UNLOCKED, Go for CSIP Disconnect " + mDevice);
-                    mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                    mCapService.getCsipManager().disconnectCsip(mDevice);
                 } else {
                     if (mBluetoothGatt != null) {
                         mBluetoothGatt.disconnect();
@@ -357,9 +352,9 @@ final class CapStateMachine extends StateMachine {
                     //disconnect CSIP
                     int value = (int)message.arg1;
                     Log.d(TAG, "Lock state changed:" + value);
-                    if (value == BluetoothCsip.UNLOCK) {
+                    if (value == mCapService.getCsipManager().UNLOCK) {
                         if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED) {
-                           mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                           mCapService.getCsipManager().disconnectCsip(mDevice);
                         }
                     }
                     mCsipLockRequested = false;
@@ -433,7 +428,7 @@ final class CapStateMachine extends StateMachine {
             synchronized (this) {
                 mMusicConnectionState = BluetoothProfile.STATE_CONNECTING;
             }
-            mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
+            mSetId = mCapService.getCsipManager().getCsipSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
             mGroupAddress = mCapService.getGroup(mDevice);
             Log.d(TAG, "Group bd address  " + mGroupAddress);
             mCapService.handleCapDeviceStateChange(mDevice, mMusicConnectionState, mSetId);
@@ -469,7 +464,7 @@ final class CapStateMachine extends StateMachine {
                     Log.w(TAG, "Connecting connection timeout: " + mDevice);
                     //check if CSIP is connected
                     if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED)
-                        mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                        mCapService.getCsipManager().disconnectCsip(mDevice);
                     mCapNativeInterface.disconnectCap(mDevice, mCurrentContextType);
                     CapStackEvent event =
                             new CapStackEvent(CapStackEvent.EVENT_TYPE_CONNECTION_STATE_CHANGED);
@@ -488,7 +483,7 @@ final class CapStateMachine extends StateMachine {
                     if ((mMusicConnectionState == BluetoothProfile.STATE_CONNECTING)) {
                         //disconnect is for both context type then disconnect CSIP
                         if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED)
-                            mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                            mCapService.getCsipManager().disconnectCsip(mDevice);
                     }
                     transitionTo(mDisconnected);
                     break;
@@ -511,7 +506,7 @@ final class CapStateMachine extends StateMachine {
                     }
                     /*if (st == BluetoothProfile.STATE_CONNECTED) {
                         Log.d(TAG, "GATT connected, go for CSIP connect");
-                        mSetCoordinator.connect(mCapService.mCsipAppId, mDevice);
+                        mCapService.getCsipManager().connectCsip(mDevice);
                     } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
                         StreamAudioService service = StreamAudioService.getStreamAudioService();
@@ -529,10 +524,9 @@ final class CapStateMachine extends StateMachine {
                     if (state == BluetoothProfile.STATE_CONNECTED) {
                         Log.e(TAG, "CSIP Connected to  " + mDevice);
                         mCsipConnectionState = BluetoothProfile.STATE_CONNECTED;
-                        mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
-                        CoordinatedSet set = mSetCoordinator.getCoordinatedSet(mSetId);
+                        mSetId = mCapService.getCsipManager().getCsipSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
+                        Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(mSetId).iterator();
                         List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
-                        Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
                         if (i != null) {
                             while (i.hasNext()) {
                                 BluetoothDevice device = i.next();
@@ -543,7 +537,7 @@ final class CapStateMachine extends StateMachine {
                         }
                         //setlockvalue takes device list
                         mCsipLockRequested = true;
-                        mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);
+                        mCapService.getCsipManager().setLock(mSetId, members, mCapService.getCsipManager().LOCK);
                     } else {
                         Log.e(TAG, "CSIP Connection failed to  " + mDevice);
                         mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
@@ -564,11 +558,11 @@ final class CapStateMachine extends StateMachine {
                         Log.w(TAG, "Device is already locked and CSIP is in connected state");
                         break;
                     }
-                    if (value == BluetoothCsip.LOCK) {
+                    if (value == mCapService.getCsipManager().LOCK) {
                         mDeviceLocked = true;
                         if (!mCapNativeInterface.connectCap(mDevice, mCurrentContextType, mProfileType, mPreferredContext)) {
                             Log.e(TAG, "Disconnected: error connecting to " + mDevice);
-                            mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                            mCapService.getCsipManager().disconnectCsip(mDevice);
                             transitionTo(mDisconnected);
                             break;
                         }
@@ -591,11 +585,11 @@ final class CapStateMachine extends StateMachine {
                             Log.w(TAG, "Device is already locked and CSIP is in connected state");
                             break;
                         }
-                        if (value == BluetoothCsip.LOCK) {
+                        if (value == mCapService.getCsipManager().LOCK) {
                             mDeviceLocked = true;
                             if (!mCapNativeInterface.connectCap(mDevice, mCurrentContextType, mProfileType, mPreferredContext)) {
                                 Log.e(TAG, "Disconnected: error connecting to " + mDevice);
-                                mSetCoordinator.disconnect(mCapService.mCsipAppId, mDevice);
+                                mCapService.getCsipManager().disconnectCsip(mDevice);
                                 transitionTo(mDisconnected);
                                 break;
                             }
@@ -618,7 +612,7 @@ final class CapStateMachine extends StateMachine {
                     Log.d(TAG, "Lock timeout to " + mDevice);
                     List<BluetoothDevice> set = new ArrayList<BluetoothDevice>();
                     set.add(mDevice);
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, set, BluetoothCsip.UNLOCK);
+                    mCapService.getCsipManager().setLock(mSetId, set, mCapService.getCsipManager().UNLOCK);
                     mDeviceLocked = false;
                     break;
 
@@ -872,7 +866,7 @@ final class CapStateMachine extends StateMachine {
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
                     Log.d(TAG, "Lock state changed:" + value);
-                    if (value == BluetoothCsip.LOCK) {
+                    if (value == mCapService.getCsipManager().LOCK) {
                         mDeviceLocked = true;
                         if (IsDisconnectRequested) {
                             Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
@@ -902,7 +896,7 @@ final class CapStateMachine extends StateMachine {
                     Log.d(TAG, "Lock timeout to " + mDevice);
                     List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
                     devices.add(mDevice);
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, devices, BluetoothCsip.UNLOCK);
+                    mCapService.getCsipManager().setLock(mSetId, devices, mCapService.getCsipManager().UNLOCK);
                     mDeviceLocked = false;
                     break;
 
@@ -927,9 +921,8 @@ final class CapStateMachine extends StateMachine {
                         break;
                     }
                     //mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
-                    CoordinatedSet set = mSetCoordinator.getCoordinatedSet(mSetId);
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
-                    Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
+                    Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(mSetId).iterator();
                     if (i != null) {
                         while (i.hasNext()) {
                             BluetoothDevice device = i.next();
@@ -938,7 +931,7 @@ final class CapStateMachine extends StateMachine {
                             }
                         }
                     }
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, members, BluetoothCsip.LOCK);
+                    mCapService.getCsipManager().setLock(mSetId, members, mCapService.getCsipManager().LOCK);
                 } break;
 
                 case STACK_EVENT:
@@ -1092,7 +1085,7 @@ final class CapStateMachine extends StateMachine {
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
                     Log.d(TAG, "Lock state changed:" + value);
-                    if (value == BluetoothCsip.LOCK) {
+                    if (value == mCapService.getCsipManager().LOCK) {
                         mDeviceLocked = true;
                         if (IsDisconnectRequested) {
                             Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
@@ -1122,7 +1115,7 @@ final class CapStateMachine extends StateMachine {
                     Log.d(TAG, "Lock timeout to " + mDevice);
                     List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
                     devices.add(mDevice);
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, mSetId, devices, BluetoothCsip.UNLOCK);
+                    mCapService.getCsipManager().setLock(mSetId, devices, mCapService.getCsipManager().UNLOCK);
                     mDeviceLocked = false;
                     break;
 
@@ -1147,9 +1140,8 @@ final class CapStateMachine extends StateMachine {
                         break;
                     }
                     //mSetId = mSetCoordinator.getRemoteDeviceSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
-                    CoordinatedSet set = mSetCoordinator.getCoordinatedSet(setId);
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
-                    Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
+                    Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(setId).iterator();
                     if (i != null) {
                         while (i.hasNext()) {
                             BluetoothDevice device = i.next();
@@ -1158,7 +1150,8 @@ final class CapStateMachine extends StateMachine {
                             }
                         }
                     }
-                    mSetCoordinator.setLockValue(mCapService.mCsipAppId, setId, members, BluetoothCsip.LOCK);
+                    mCapService.getCsipManager().setLock(setId,
+                                members, mCapService.getCsipManager().LOCK);
                 } break;
                 case STACK_EVENT:
                     CapStackEvent event = (CapStackEvent) message.obj;
@@ -1259,10 +1252,7 @@ final class CapStateMachine extends StateMachine {
 
     BluetoothDevice getPeerDevice() {
         BluetoothDevice d = null;
-        CoordinatedSet set = mSetCoordinator.getCoordinatedSet(mSetId);
-        if (set == null)
-            return d;
-        Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
+        Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(mSetId).iterator();
         if (i != null) {
             while (i.hasNext()) {
                 d = i.next();

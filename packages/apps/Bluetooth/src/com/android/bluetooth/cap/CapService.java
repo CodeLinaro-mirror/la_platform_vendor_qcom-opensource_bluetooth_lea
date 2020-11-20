@@ -49,10 +49,11 @@ import android.os.HandlerThread;
 import android.os.Handler;
 import android.os.Binder;
 import android.os.IBinder;
+import android.os.ParcelUuid;
 import android.util.Log;
 import android.os.Message;
-import com.android.bluetooth.csipclient.CsipService;
 import android.bluetooth.BluetoothCsipCallbacks;
+import com.android.bluetooth.csipclient.CsipService;
 import android.bluetooth.CoordinatedSet;
 import android.bluetooth.BluetoothCsip;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
@@ -124,11 +125,11 @@ public class CapService extends ProfileService {
     private static final int MAX_CAP_STATE_MACHINES = 50;
     // Upper limit of all CAP devices that are Connected or Connecting
     private int mMaxConnectedAudioDevices = 1;
+    CsipManager mCsipManager = null;
     boolean mIsCsipRegistered = false;
 
     private BroadcastReceiver mBondStateChangedReceiver;
     private final ReentrantReadWriteLock mCapNativeInterfaceLock = new ReentrantReadWriteLock();
-    private CsipService mSetCoordinator = CsipService.getCsipService();
     public int mCsipAppId = -1;
 
     private static final int SET_EBMONO_CFG = 1;
@@ -220,11 +221,7 @@ public class CapService extends ProfileService {
         setCapService(this);
 
         //step 8: Register CSIP module
-        mSetCoordinator = CsipService.getCsipService();
-        if (mSetCoordinator != null) {
-            Log.i(TAG, "mset cordinator is not null, register");
-            mSetCoordinator.registerCsipModule(mBluetoothCsipCallbacks);
-        }
+        mCsipManager = new CsipManager();
 
         return true;
     }
@@ -269,10 +266,8 @@ public class CapService extends ProfileService {
         if (mCapDevices != null)
             mCapDevices.clear();
 
-        if (mSetCoordinator != null) {
-            mSetCoordinator.unregisterCsipModule(mCsipAppId);
-        }
-        mSetCoordinator = null;
+        mCsipManager.unregisterCsip();
+        mCsipManager = null;
         return true;
     }
 
@@ -285,170 +280,6 @@ public class CapService extends ProfileService {
     protected IProfileServiceBinder initBinder() {
         return new CapBinder(this);
     }
-
-    private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
-        public void onCsipAppRegistered(int status, int appId) {
-            Log.d(TAG, "onCsipAppRegistered, status: " + status + "appId: " + appId);
-            if (status == 0) {
-                mCsipAppId = appId;
-                mIsCsipRegistered = true;
-            } else {
-                Log.e(TAG, "Csip registeration failed, status:" + status);
-            }
-        }
-
-        public void onConnectionStateChanged (int state, BluetoothDevice device) {
-            Log.d(TAG, "onConnectionStateChanged: Device: " + device + "state: " + state);
-            //notify statemachine about device connection state
-            synchronized (mStateMachines) {
-                  CapStateMachine sm = getOrCreateStateMachine(device);
-                  Message msg = sm.obtainMessage(CapStateMachine.CSIP_CONNECTION_STATE_CHANGED);
-                  msg.obj = state;
-                  sm.sendMessage(msg);
-            }
-        }
-
-        public void onLockStatusChanged (int setId, int value, int status,
-                                                   List<BluetoothDevice> devices) {
-            Log.d(TAG, "onLockStatusChanged: setId" + setId + devices + "status:" + status);
-
-            //notify the statemachine about CSIP Lock status
-            switch (status) {
-                case ALL_LOCKS_ACQUIRED: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_LOCKED);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                    break;
-                }
-
-                case SOME_LOCKS_ACQUIRED_REASON_TIMEOUT: //check if need to handle separately
-                case SOME_LOCKS_ACQUIRED_REASON_DISC: {
-                    BluetoothDevice mDevice = getCsipLockRequestedDevice();
-                    if (devices.contains(mDevice)) {
-                        synchronized (mStateMachines) {
-                            for (BluetoothDevice device : devices) {
-                                CapStateMachine sm = getOrCreateStateMachine(device);
-                                if (sm == null) {
-                                    //TODO:handle this case
-                                    continue;
-                                }
-                                Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_PARTIAL_LOCK);
-                                msg.obj = setId;
-                                msg.arg1 = value;
-                                sm.sendMessage(msg);
-                            }
-                        }
-                    } else {
-                        Log.d(TAG, "Lock requested device is not present in list, release lock for all devices");
-                        mSetCoordinator.setLockValue(mCsipAppId, setId, devices, BluetoothCsip.UNLOCK);
-                    }
-                } break;
-
-                case LOCK_DENIED: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_DENIED);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                } break;
-
-                case LOCK_RELEASED: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASED);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                } break;
-
-                case LOCK_RELEASED_TIMEOUT: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASED);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                } break;
-
-                /*case INVALID_REQUEST_PARAMS: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_INVALID_PARAM);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                } break;*/
-
-                /*case LOCK_RELEASE_NOT_ALLOWED: {
-                    synchronized (mStateMachines) {
-                        for (BluetoothDevice device : devices) {
-                            CapStateMachine sm = getOrCreateStateMachine(device);
-                            if (sm == null) {
-                                //TODO:handle this case
-                                continue;
-                            }
-                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASE);
-                            msg.obj = setId;
-                            msg.arg1 = value;
-                            sm.sendMessage(msg);
-                        }
-                    }
-                } break;*/
-
-                case INVALID_VALUE:
-                    break;
-            }
-        }
-
-        //public void onSetMemberFound (int setId, BluetoothDevice device) {    }
-
-        //public void onSetDiscoveryStatusChanged (int setId, int status, int reason) {    }
-
-        //public void onLockAvailable (int setId, BluetoothDevice device) {    }
-
-        //public void onNewSetFound (int setId,  BluetoothDevice device, UUID uuid) {     }
-
-        //public void onLockStatusFetched (int setId, int lockStatus) {    }
-    };
 
     private class BluetoothCapDevice {
         private BluetoothDevice mGrpDevice; // group bd address
@@ -577,12 +408,10 @@ public class CapService extends ProfileService {
             Log.d(TAG, "Connect request for group");
             byte[] addrByte = Utils.getByteAddress(device);
             int set_id = addrByte[5];
-            CoordinatedSet set = mSetCoordinator.getCoordinatedSet(set_id);
-            List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
-            Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
-            if (i != null) {
-                while (i.hasNext()) {
-                    BluetoothDevice addr = i.next();
+            Iterator<BluetoothDevice> members = mCsipManager.getSetMembers(set_id).iterator();
+            if (members != null) {
+                while (members.hasNext()) {
+                    BluetoothDevice addr = members.next();
                     Log.d(TAG, "connect member: " + addr);
                     synchronized (mStateMachines) {
                         if (!connectionAllowedCheckMaxDevices(addr)) {
@@ -669,12 +498,10 @@ public class CapService extends ProfileService {
             Log.d(TAG, "Disonnect request for group");
             byte[] addrByte = Utils.getByteAddress(device);
             int set_id = addrByte[5];
-            CoordinatedSet set = mSetCoordinator.getCoordinatedSet(set_id);
-            List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
-            Iterator<BluetoothDevice> i = set.getCoordinatedSetMembers().iterator();
-            if (i != null) {
-                while (i.hasNext()) {
-                    BluetoothDevice addr = i.next();
+            Iterator<BluetoothDevice> members = mCsipManager.getSetMembers(set_id).iterator();
+            if (members != null) {
+                while (members.hasNext()) {
+                    BluetoothDevice addr = members.next();
                     Log.d(TAG, "disconnect member: " + device);
                     synchronized (mStateMachines) {
                         CapStateMachine sm = mStateMachines.get(addr);
@@ -1072,7 +899,7 @@ public class CapService extends ProfileService {
         }
         if (dm == null) {
             Log.d(TAG, "Group address is NULL, make New");
-            int Id = mSetCoordinator.getRemoteDeviceSetId(device, null /*CAP_UUID*/); //TODO: UUID what to set ?
+            int Id = mCsipManager.getCsipSetId(device, null /*CAP_UUID*/); //TODO: UUID what to set ?
             dm = makeGroupBdAddress(device, BluetoothProfile.STATE_DISCONNECTED, Id);
         }
         return dm;
@@ -1161,6 +988,7 @@ public class CapService extends ProfileService {
     public String getCapName() {
         return mCapName;
     }
+
     private static class CapBinder extends Binder implements IProfileServiceBinder {
         CapBinder(CapService service) {
         }
@@ -1169,4 +997,255 @@ public class CapService extends ProfileService {
         }
     }
 
+    private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
+        public void onCsipAppRegistered(int status, int appId) {
+            Log.d(TAG, "onCsipAppRegistered, status: " + status + "appId: " + appId);
+            if (status == 0) {
+                mCsipManager.updateAppId(appId);
+                mIsCsipRegistered = true;
+            } else {
+                Log.e(TAG, "Csip registeration failed, status:" + status);
+            }
+        }
+
+        public void onConnectionStateChanged (int state, BluetoothDevice device) {
+            Log.d(TAG, "onConnectionStateChanged: Device: " + device + "state: " + state);
+            //notify statemachine about device connection state
+            synchronized (mStateMachines) {
+                  CapStateMachine sm = getOrCreateStateMachine(device);
+                  Message msg = sm.obtainMessage(CapStateMachine.CSIP_CONNECTION_STATE_CHANGED);
+                  msg.obj = state;
+                  sm.sendMessage(msg);
+            }
+        }
+
+        public void onLockStatusChanged (int setId, int value, int status,
+                                                   List<BluetoothDevice> devices) {
+            Log.d(TAG, "onLockStatusChanged: setId" + setId + devices + "status:" + status);
+
+            //notify the statemachine about CSIP Lock status
+            switch (status) {
+                case ALL_LOCKS_ACQUIRED: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_LOCKED);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                    break;
+                }
+
+                case SOME_LOCKS_ACQUIRED_REASON_TIMEOUT: //check if need to handle separately
+                case SOME_LOCKS_ACQUIRED_REASON_DISC: {
+                    BluetoothDevice mDevice = getCsipLockRequestedDevice();
+                    if (devices.contains(mDevice)) {
+                        synchronized (mStateMachines) {
+                            for (BluetoothDevice device : devices) {
+                                CapStateMachine sm = getOrCreateStateMachine(device);
+                                if (sm == null) {
+                                    //TODO:handle this case
+                                    continue;
+                                }
+                                Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_PARTIAL_LOCK);
+                                msg.obj = setId;
+                                msg.arg1 = value;
+                                sm.sendMessage(msg);
+                            }
+                        }
+                    } else {
+                        Log.d(TAG, "Lock requested device is not present in list, release lock for all devices");
+                        mCsipManager.setLock(setId, devices, mCsipManager.UNLOCK);
+                    }
+                } break;
+
+                case LOCK_DENIED: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_DENIED);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                } break;
+
+                case LOCK_RELEASED: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASED);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                } break;
+
+                case LOCK_RELEASED_TIMEOUT: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASED);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                } break;
+
+                /*case INVALID_REQUEST_PARAMS: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_INVALID_PARAM);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                } break;*/
+
+                /*case LOCK_RELEASE_NOT_ALLOWED: {
+                    synchronized (mStateMachines) {
+                        for (BluetoothDevice device : devices) {
+                            CapStateMachine sm = getOrCreateStateMachine(device);
+                            if (sm == null) {
+                                //TODO:handle this case
+                                continue;
+                            }
+                            Message msg = sm.obtainMessage(CapStateMachine.CSIP_LOCK_STATUS_RELEASE);
+                            msg.obj = setId;
+                            msg.arg1 = value;
+                            sm.sendMessage(msg);
+                        }
+                    }
+                } break;*/
+
+                case INVALID_VALUE:
+                    break;
+            }
+        }
+
+        //public void onSetMemberFound (int setId, BluetoothDevice device) {    }
+
+        //public void onSetDiscoveryStatusChanged (int setId, int status, int reason) {    }
+
+        //public void onLockAvailable (int setId, BluetoothDevice device) {    }
+
+        //public void onNewSetFound (int setId,  BluetoothDevice device, UUID uuid) {     }
+
+        //public void onLockStatusFetched (int setId, int lockStatus) {    }
+    };
+
+    public CsipManager getCsipManager(){
+        return mCsipManager;
+    }
+
+    class CsipManager {
+        public int LOCK = 0;
+        public int UNLOCK = 0;
+
+        int mCsipAppid;
+
+        CsipManager() {
+            LOCK = BluetoothCsip.LOCK;
+            UNLOCK = BluetoothCsip.UNLOCK;
+
+            registerCsip();
+        }
+
+        CsipManager(BluetoothCsipCallbacks callbacks) {
+            LOCK = BluetoothCsip.LOCK;
+            UNLOCK = BluetoothCsip.UNLOCK;
+
+            registerCsip(callbacks);
+        }
+
+        void updateAppId(int id) {
+            mCsipAppid = id;
+        }
+
+        int getAppId() {
+            return mCsipAppid;
+        }
+
+        void registerCsip() {
+            CsipService mCsipService = CsipService.getCsipService();
+            if(mCsipService != null) {
+                Log.i(TAG, "mCsipService is not null, register");
+                mCsipService.registerCsipModule(mBluetoothCsipCallbacks);
+            }
+        }
+
+        void registerCsip(BluetoothCsipCallbacks callbacks) {
+            CsipService mCsipService = CsipService.getCsipService();
+            if(mCsipService != null) {
+                Log.i(TAG, "mCsipService is not null, register " + callbacks);
+                mCsipService.registerCsipModule(callbacks);
+            }
+        }
+
+        void unregisterCsip() {
+            CsipService mCsipService = CsipService.getCsipService();
+            mCsipService.unregisterCsipModule(mCsipAppid);
+        }
+
+        void connectCsip(BluetoothDevice device) {
+            CsipService mCsipService = CsipService.getCsipService();
+            mCsipService.connect(mCsipAppid, device);
+        }
+
+        void disconnectCsip(BluetoothDevice device) {
+            CsipService mCsipService = CsipService.getCsipService();
+            mCsipService.disconnect(mCsipAppid, device);
+        }
+
+        void setLock(int setId, List<BluetoothDevice> devices, int lockVal) {
+            CsipService mCsipService = CsipService.getCsipService();
+            mCsipService.setLockValue(mCsipAppid, setId, devices, lockVal);
+        }
+
+        CoordinatedSet getCsipSet(int setId) {
+            CsipService mCsipService = CsipService.getCsipService();
+            return mCsipService.getCoordinatedSet(setId);
+        }
+
+        List<BluetoothDevice> getSetMembers(int setId) {
+            CoordinatedSet set = getCsipSet(setId);
+            if(set != null)
+                return set.getCoordinatedSetMembers();
+
+            return null;
+        }
+
+        int getCsipSetId(BluetoothDevice device, ParcelUuid uuid) {
+            CsipService mCsipService = CsipService.getCsipService();
+            return mCsipService.getRemoteDeviceSetId(device, uuid);
+            //return -1;
+        }
+    }
 }
