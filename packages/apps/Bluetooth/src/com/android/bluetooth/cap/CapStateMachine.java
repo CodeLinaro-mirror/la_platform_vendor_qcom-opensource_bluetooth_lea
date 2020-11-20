@@ -64,6 +64,8 @@ import java.util.List;
 import java.util.Iterator;
 import com.android.bluetooth.apm.ApmConst;
 import com.android.bluetooth.apm.StreamAudioService;
+import com.android.bluetooth.vcp.VcpController;
+import android.bluetooth.BluetoothVcp;
 
 final class CapStateMachine extends StateMachine {
     private static final boolean DBG = true;
@@ -108,7 +110,7 @@ final class CapStateMachine extends StateMachine {
     private final BluetoothDevice mDevice;
     private BluetoothDevice mGroupAddress;
     private boolean mIsMusicPlaying = false;
-
+    private VcpController mVcpController;
     private BluetoothCodecStatus mCodecStatus;
 
     static final int CONTEXT_TYPE_UNKNOWN = 0;
@@ -220,6 +222,15 @@ final class CapStateMachine extends StateMachine {
     class Disconnected extends State {
         @Override
         public void enter() {
+            //Disconnect unicast VCP 1st
+            mVcpController = VcpController.getVcpController();
+            if (mVcpController != null) {
+                Log.d(TAG, "Disconnect VCP for " + mDevice);
+                mVcpController.disconnect(mDevice, BluetoothVcp.MODE_UNICAST);
+            } else {
+                Log.d(TAG, "mVcpController is null");
+            }
+
             Message currentMessage = getCurrentMessage();
             Log.i(TAG, "Enter Disconnected(" + mDevice + "): " + (currentMessage == null ? "null"
                     : messageWhatToString(currentMessage.what)));
@@ -445,6 +456,15 @@ final class CapStateMachine extends StateMachine {
     class Connecting extends State {
         @Override
         public void enter() {
+            //Connect unicast VCP 1st
+            mVcpController = VcpController.getVcpController();
+            if (mVcpController != null) {
+                Log.d(TAG, "Connect VCP for " + mDevice);
+                mVcpController.connect(mDevice, BluetoothVcp.MODE_UNICAST);
+            } else {
+                Log.d(TAG, "mVcpController is null");
+            }
+
             Message currentMessage = getCurrentMessage();
             Log.i(TAG, "Enter Connecting(" + mDevice + "): " + (currentMessage == null ? "null"
                     : messageWhatToString(currentMessage.what)));
@@ -726,6 +746,15 @@ final class CapStateMachine extends StateMachine {
     class Disconnecting extends State {
         @Override
         public void enter() {
+            //Disconnect unicast VCP 1st
+            mVcpController = VcpController.getVcpController();
+            if (mVcpController != null) {
+                Log.d(TAG, "Disconnect VCP for " + mDevice);
+                mVcpController.disconnect(mDevice, BluetoothVcp.MODE_UNICAST);
+            } else {
+                Log.d(TAG, "mVcpController is null");
+            }
+
             Message currentMessage = getCurrentMessage();
             Log.i(TAG, "Enter Disconnecting(" + mDevice + "): " + (currentMessage == null ? "null"
                     : messageWhatToString(currentMessage.what)));

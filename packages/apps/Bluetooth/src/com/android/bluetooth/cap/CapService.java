@@ -57,6 +57,7 @@ import com.android.bluetooth.csipclient.CsipService;
 import android.bluetooth.CoordinatedSet;
 import android.bluetooth.BluetoothCsip;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
+import com.android.bluetooth.apm.VolumeManager;
 import com.android.internal.util.State;
 import com.android.internal.util.StateMachine;
 import android.os.SystemProperties;
@@ -79,6 +80,7 @@ import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import com.android.bluetooth.vcp.VcpController;
 /**
  * Provides Bluetooth CAP profile, as a service in the Bluetooth application.
  * @hide
@@ -107,6 +109,10 @@ public class CapService extends ProfileService {
     @VisibleForTesting
     ServiceFactory mFactory = new ServiceFactory();
 
+    static final int CONTEXT_TYPE_UNKNOWN = 0;
+    static final int CONTEXT_TYPE_MUSIC = 1;
+    static final int CONTEXT_TYPE_BROADCAST_AUDIO = 6;
+
     private CapCodecConfig mCapCodecConfig;
     private final Object mAudioManagerLock = new Object();
     private final Object mBtLeaLock = new Object();
@@ -127,6 +133,13 @@ public class CapService extends ProfileService {
     private int mMaxConnectedAudioDevices = 1;
     CsipManager mCsipManager = null;
     boolean mIsCsipRegistered = false;
+
+    //volume
+    private int mAudioStreamMax;
+    private int mActiveDeviceLocalVol;
+    private boolean mActiveDeviceIsMuted;
+    private static final int VCP_MAX_VOL = 255;
+    private VcpController mVcpController;
 
     private BroadcastReceiver mBondStateChangedReceiver;
     private final ReentrantReadWriteLock mCapNativeInterfaceLock = new ReentrantReadWriteLock();
@@ -219,13 +232,17 @@ public class CapService extends ProfileService {
              mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
              Objects.requireNonNull(mAudioManager,
                                 "AudioManager cannot be null when CapService starts");
+             mAudioStreamMax = mAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
         }
-        // Step 8: Mark service as started
+        // Step 7: Mark service as started
         setCapService(this);
 
         //step 8: Register CSIP module
         mCsipManager = new CsipManager();
 
+        //step 9: Get Vcp Controller
+        mVcpController = VcpController.make(this);
+        Objects.requireNonNull(mVcpController, "mVcpController cannot be null when CapService starts");
         return true;
     }
 
@@ -1020,6 +1037,235 @@ public class CapService extends ProfileService {
                 }
             }
         }*/
+    }
+
+    public void setAbsoluteVolume(BluetoothDevice grpAddr, int volumeLevel) {
+        //Convert volume level to VCP level before sending.
+        int vcpVolume = convertToVcpVolume(volumeLevel);
+        Log.d(TAG, "AudioVolumeLevel " + volumeLevel + " vcpVolume "  + vcpVolume);
+        if (mActiveDevice == null) {
+            Log.d(TAG, "No active device set, this grpAddr " + grpAddr + " is broadcast group");
+        } else {
+            Log.d(TAG, "mActiveDevice " + mActiveDevice + " grpAddr "  + grpAddr);
+        }
+
+        if (grpAddr.getAddress().contains("9E:8B:00:00:00")) {
+            Log.d(TAG, "setAbsoluteVolume for group addr, send abs vol to all members");
+            byte[] addrByte = Utils.getByteAddress(grpAddr);
+            int set_id = addrByte[5];
+            Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(set_id).iterator();
+            if (i != null) {
+              while (i.hasNext()) {
+                BluetoothDevice addr = i.next();
+                Log.d(TAG, "send vol to member: " + addr);
+                mVcpController.setAbsoluteVolume(addr, vcpVolume);
+              }
+            }
+        } else {
+            Log.d(TAG, "setAbsoluteVolume for single addr, send abs vol to " + grpAddr);
+            mVcpController.setAbsoluteVolume(grpAddr, vcpVolume);
+        }
+    }
+
+    public void setMute(BluetoothDevice grpAddr, boolean enableMute) {
+        if (mActiveDevice == null) {
+            Log.d(TAG, "No active device set, this grpAddr " + grpAddr + " is broadcast group");
+        } else {
+            Log.d(TAG, "mActiveDevice " + mActiveDevice + " grpAddr "  + grpAddr);
+        }
+
+        if (grpAddr.getAddress().contains("9E:8B:00:00:00")) {
+            Log.d(TAG, "setMute for group addr, send mute/unmute to all members");
+            byte[] addrByte = Utils.getByteAddress(grpAddr);
+            int set_id = addrByte[5];
+            Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(set_id).iterator();
+            if (i != null) {
+              while (i.hasNext()) {
+                BluetoothDevice addr = i.next();
+                Log.d(TAG, "send setMute to member: " + addr);
+                mVcpController.setMute(addr, enableMute);
+              }
+            }
+        } else {
+            Log.d(TAG, "setMute for single addr, send mute/unmute to " + grpAddr);
+            mVcpController.setMute(grpAddr, enableMute);
+        }
+    }
+
+    public void onVolumeStateChanged(BluetoothDevice device, int vol) {
+        VolumeManager service = VolumeManager.get();
+        //Convert vol
+        int audioVolume = convertToAudioStreamVolume(vol);
+        //Get or Make group address
+        BluetoothDevice grpDev = getGroup(device);
+        //default context type
+        int c_type = CONTEXT_TYPE_UNKNOWN;
+
+        Log.d(TAG, "vcp vol " + vol + " audioVolume " + audioVolume + " mActiveDeviceLocalVol " + mActiveDeviceLocalVol);
+
+        if (!mVcpController.isBroadcastDevice(device) && ((mActiveDevice == null) || (mActiveDevice != grpDev))) {
+            Log.d(TAG, "unicast-mode, either Active device null or vol changed for inactive device -- return");
+            return;
+        }
+
+        if ((mActiveDevice == null) || (mActiveDevice != grpDev)) {
+            Log.d(TAG, "No Active device or device is not active, seems in Broadcast mode");
+            c_type = CONTEXT_TYPE_BROADCAST_AUDIO;
+        } else {
+            Log.d(TAG, "mActiveDevice " + mActiveDevice + " grpDev "  + grpDev + " device " + device);
+            c_type = CONTEXT_TYPE_MUSIC;
+        }
+
+        //Check if new vol is diff than active group vol
+        if (mActiveDeviceLocalVol != audioVolume) {
+            Log.d(TAG, "new vol is different than mActiveDeviceLocalVol update APM");
+            service.onVolumeChange(grpDev, audioVolume, c_type);
+            mActiveDeviceLocalVol = audioVolume;
+        } else {
+            Log.d(TAG, "local active device vol same as device new vol, ignore sending to APM, but send to other members");
+        }
+
+        //Check if this device is group device, then take lock (ignored for now) and update vol to other members as well.
+        applyVolToOtherMembers(device, mCsipManager.getCsipSetId(device, null /*CAP_UUID*/), vol);
+    }
+
+    public void onMuteStatusChanged(BluetoothDevice device, boolean isMuted) {
+        VolumeManager service = VolumeManager.get();
+        //Get or Make group address
+        BluetoothDevice grpDev = getGroup(device);
+        //default context type
+        int c_type = CONTEXT_TYPE_UNKNOWN;
+
+        Log.d(TAG, "isMuted " + isMuted + " mActiveDeviceIsMuted " + mActiveDeviceIsMuted);
+
+        if (!mVcpController.isBroadcastDevice(device) && ((mActiveDevice == null) || (mActiveDevice != grpDev))) {
+            Log.d(TAG, "unicast-mode, either Active device null or muteStatus changed for inactive device -- return");
+            return;
+        }
+
+        if ((mActiveDevice == null) || (mActiveDevice != grpDev)) {
+            Log.d(TAG, "No Active device or device is not active, seems in Broadcast mode");
+            c_type = CONTEXT_TYPE_BROADCAST_AUDIO;
+        } else {
+            Log.d(TAG, "mActiveDevice " + mActiveDevice + " grpDev "  + grpDev + " device " + device);
+            c_type = CONTEXT_TYPE_MUSIC;
+        }
+
+        //Check if new mute state is diff than active group mute state
+        if (mActiveDeviceIsMuted != isMuted) {
+            Log.d(TAG, "new mute state is different than mActiveDeviceIsMuted update APM");
+            service.onMuteStatusChange(grpDev, isMuted, CONTEXT_TYPE_MUSIC);
+            mActiveDeviceIsMuted = isMuted;
+        } else {
+            Log.d(TAG, "local active device mute state same as device new mute state, ignore sending to APM, but send to other members");
+        }
+
+        //Check if this device is group device, then take lock(ignored for now) and update mute state to other members as well.
+        applyMuteStateToOtherMembers(device, mCsipManager.getCsipSetId(device, null /*CAP_UUID*/), isMuted);
+    }
+
+    public void setAbsVolSupport(BluetoothDevice device, boolean isAbsVolSupported, int initialVol) {
+        VolumeManager service = VolumeManager.get();
+        //Get or Make group address
+        BluetoothDevice grpDev = getGroup(device);
+        if (grpDev == null) {
+            Log.d(TAG, "Group not created, return");
+            return;
+        }
+        if ((mVcpController.getConnectionState(device) == BluetoothProfile.STATE_CONNECTED) && isAbsVolSupported) {
+            if (!isVcpPeerDeviceConnected(device, mCsipManager.getCsipSetId(device, null /*CAP_UUID*/))) {
+                Log.d(TAG, "VCP Peer device not connected, this is 1st member, update support to APM ");
+                //get current vol from VCP and send to APM during connection.
+                Log.d(TAG, "VCP initialVol " + initialVol + " when connected device " + device);
+                Log.d(TAG, "Update APM with connection vol " + convertToAudioStreamVolume(initialVol));
+                service.setAbsoluteVolumeSupport(grpDev, isAbsVolSupported, convertToAudioStreamVolume(initialVol));
+
+                //get current mute state from VCP and sent to APM during connection.
+                Log.d(TAG, "VCP mute state " + mVcpController.isMute(device) + " when connected device " + device);
+                service.onMuteStatusChange(grpDev, mVcpController.isMute(device), CONTEXT_TYPE_MUSIC);
+            } else {
+                Log.d(TAG, "VCP Peer device connected, this is not 1st member, skip update to APM");
+            }
+        } else if ((mVcpController.getConnectionState(device) == BluetoothProfile.STATE_DISCONNECTED) && !isAbsVolSupported) {
+            if (isVcpPeerDeviceConnected(device, mCsipManager.getCsipSetId(device, null /*CAP_UUID*/))) {
+                Log.d(TAG, "VCP Peer device connected, this is not last member, skip update to APM ");
+            } else {
+                Log.d(TAG, "VCP Peer device not connected, this is last member, update to APM");
+                service.setAbsoluteVolumeSupport(grpDev, isAbsVolSupported);
+            }
+        }
+    }
+
+    public boolean isVcpPeerDeviceConnected(BluetoothDevice device, int setid) {
+      boolean isVcpPeerConnected = false;
+      if (setid == INVALID_SET_ID)
+          return isVcpPeerConnected;
+
+      Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+      if (i != null) {
+          while (i.hasNext()) {
+              BluetoothDevice addr = i.next();
+              if (!Objects.equals(addr, device) && (mVcpController.getConnectionState(addr) == BluetoothProfile.STATE_CONNECTED)) {
+                  isVcpPeerConnected = true;
+                  Log.d(TAG, "At least one other vcp member is in connected state");
+                  break;
+              }
+          }
+      }
+      return isVcpPeerConnected;
+    }
+
+    private int convertToAudioStreamVolume(int volume) {
+        // Rescale volume to match AudioSystem's volume
+        return (int) Math.round((double) volume * mAudioStreamMax / VCP_MAX_VOL);
+    }
+
+    private int convertToVcpVolume(int volume) {
+        return (int) Math.ceil((double) volume * VCP_MAX_VOL / mAudioStreamMax);
+    }
+
+    private void applyVolToOtherMembers(BluetoothDevice device, int setid, int volume) {
+        if (setid == INVALID_SET_ID)
+            return;
+
+        Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+        if (i != null) {
+            while (i.hasNext()) {
+                BluetoothDevice addr = i.next();
+                if (!Objects.equals(addr, device)) {
+                    Log.d(TAG, "send vol changed to addr " + addr);
+                    mVcpController.setAbsoluteVolume(addr, volume);
+                }
+            }
+        }
+    }
+
+    private void applyMuteStateToOtherMembers(BluetoothDevice device, int setid, boolean muteState) {
+        if (setid == INVALID_SET_ID)
+            return;
+
+        Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+        if (i != null) {
+            while (i.hasNext()) {
+                BluetoothDevice addr = i.next();
+                if (!Objects.equals(addr, device)) {
+                    Log.d(TAG, "send mute state to addr " + addr);
+                    mVcpController.setMute(addr, muteState);
+                }
+            }
+        }
+    }
+
+    public int getVcpConnState(BluetoothDevice device) {
+        return mVcpController.getConnectionState(device);
+    }
+
+    public int getVcpConnMode(BluetoothDevice device) {
+        return mVcpController.getConnectionMode(device);
+    }
+
+    public boolean isVcpMute(BluetoothDevice device) {
+        return mVcpController.isMute(device);
     }
 
     public String getCapName() {
