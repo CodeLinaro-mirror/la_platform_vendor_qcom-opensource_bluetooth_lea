@@ -113,13 +113,13 @@ public class BCService extends ProfileService {
     public static final int INVALID_SYNC_HANDLE = -1;
     public static final int INVALID_ADV_SID = -1;
     public static final int INVALID_ADV_ADDRESS_TYPE = -1;
-	private BluetoothDevice mActiveSyncedSource = null;
+    private BluetoothDevice mActiveSyncedSource = null;
 
     //*_CSIP
     //CSET interfaces
     private CsipService mSetCoordinator = CsipService.getCsipService();
     public int mCsipAppId = -1;
-	private int mQueuedOps = 0;
+    private int mQueuedOps = 0;
     //_CSIP*/
 
     /*Caching the PAresults from Broadcast source*/
@@ -260,13 +260,13 @@ public class BCService extends ProfileService {
 
     }
 
-	public void setActiveSyncedSource(BluetoothDevice device) {
-		mActiveSyncedSource = device;
-	}
+    public void setActiveSyncedSource(BluetoothDevice device) {
+        mActiveSyncedSource = device;
+    }
 
-	public BluetoothDevice getActiveSyncedSource() {
-		return mActiveSyncedSource;
-	}
+    public BluetoothDevice getActiveSyncedSource() {
+        return mActiveSyncedSource;
+    }
 
      @Override
      protected IProfileServiceBinder initBinder() {
@@ -819,25 +819,25 @@ public class BCService extends ProfileService {
                 case BassClientStateMachine.UPDATE_BCAST_SOURCE:
                 case BassClientStateMachine.REMOVE_BCAST_SOURCE:
                 case BassClientStateMachine.SET_BCAST_CODE:
-					if (mQueuedOps > 0) {
-					    mQueuedOps = mQueuedOps - 1;
-					} else {
-					    log("not a queued op, Internal op");
-						return;
-					}	
+                    if (mQueuedOps > 0) {
+                        mQueuedOps = mQueuedOps - 1;
+                    } else {
+                        log("not a queued op, Internal op");
+                        return;
+                    }
                 break;
                 default:
                      {
                          log("notifyOperationCompletion: unhandled case");
-						 return;
+                         return;
                      }
               }
         //}
           if (mQueuedOps == 0) {
-		      log("notifyOperationCompletion: all ops are done!");
-			  //trigger unlock with last device
-			  triggerUnlockforCSet(device);
-		  } 
+              log("notifyOperationCompletion: all ops are done!");
+              //trigger unlock with last device
+              triggerUnlockforCSet(device);
+          }
 
     }
 
@@ -850,11 +850,11 @@ public class BCService extends ProfileService {
                 continue;
             }
             stateMachine.sendMessage(BassClientStateMachine.START_SCAN_OFFLOAD);
-			mQueuedOps = mQueuedOps + 1;
+            mQueuedOps = mQueuedOps + 1;
         }
         return true;
     }
-    
+
     public synchronized boolean stopScanOffload (BluetoothDevice masterDevice, List<BluetoothDevice> devices) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
         Log.i(TAG, "stopScanOffload for " + devices);
@@ -864,7 +864,7 @@ public class BCService extends ProfileService {
                 continue;
             }
             stateMachine.sendMessage(BassClientStateMachine.STOP_SCAN_OFFLOAD);
-			mQueuedOps = mQueuedOps + 1;
+            mQueuedOps = mQueuedOps + 1;
         }
 
         return true;
@@ -902,16 +902,16 @@ public class BCService extends ProfileService {
             List<BleBroadcastSourceInfo> currentSourceInfos =
                 getAllBroadcastSourceInformation(dev);
             for (int i=0; i<currentSourceInfos.size(); i++) {
-				BleBroadcastSourceInfo srcInfo = currentSourceInfos.get(i);
+                BleBroadcastSourceInfo srcInfo = currentSourceInfos.get(i);
                 if (srcInfo.isEmptyEntry()) {
                    isRoomAvail = true;
                    continue;
                 }
             }
-			if (isRoomAvail == false) {
-				Log.e(TAG, "isRoomForBroadcastSourceAddition: fails for: " + dev);
-				break;
-			}
+            if (isRoomAvail == false) {
+                Log.e(TAG, "isRoomForBroadcastSourceAddition: fails for: " + dev);
+                break;
+            }
         }
 
         log("isRoomForBroadcastSourceAddition returns: " + isRoomAvail);
@@ -927,17 +927,17 @@ public class BCService extends ProfileService {
             Log.e(TAG, "addBroadcastSource: null SrcInfo");
             return false;
         }
-		if (isRoomForBroadcastSourceAddition(devices) == false) {
+        if (isRoomForBroadcastSourceAddition(devices) == false) {
             //sendAddBroadcastSourceCallback(masterDevice,
             //    BassClientStateMachine.INVALID_SRC_ID, BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT);
-			triggerUnlockforCSet(masterDevice);
+            triggerUnlockforCSet(masterDevice);
             return false;
         }
 
         if (isValidBroadcastSourceAddition(devices, srcInfo) == false) {
             sendAddBroadcastSourceCallback(masterDevice,
                 BassClientStateMachine.INVALID_SRC_ID, BleBroadcastAudioScanAssistCallback.BASS_STATUS_DUPLICATE_ADDITION);
-			triggerUnlockforCSet(masterDevice);
+            triggerUnlockforCSet(masterDevice);
             return false;
         }
         for (BluetoothDevice dev : devices) {
@@ -949,7 +949,7 @@ public class BCService extends ProfileService {
             Message m = stateMachine.obtainMessage(BassClientStateMachine.ADD_BCAST_SOURCE);
             m.obj = srcInfo;
             stateMachine.sendMessage(m);
-			mQueuedOps = mQueuedOps + 1;
+            mQueuedOps = mQueuedOps + 1;
         }
         return true;
     }
@@ -996,7 +996,7 @@ public class BCService extends ProfileService {
                                     BleBroadcastSourceInfo srcInfo
                                  ) {
          enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
-		 int status;
+         int status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
          Log.i(TAG, "updateBroadcastSource for " + devices +
                      "masterDevice " + masterDevice +
                      "SourceInfo " + srcInfo);
@@ -1006,19 +1006,19 @@ public class BCService extends ProfileService {
              return false;
          }
 
-		 for (BluetoothDevice dev : devices) {
-			 if (getSrcIdForCSMember(masterDevice, dev, srcInfo.getSourceId()) == -1) {
-				  if (devices.size() > 1) {
-					  //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
-				  } else {
-					  status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
-				  }
-				  sendRemoveBroadcastSourceCallback(masterDevice, BassClientStateMachine.INVALID_SRC_ID,
-						  status);
-				  triggerUnlockforCSet(masterDevice);
-				  return false;
-			 }
-		 }
+         for (BluetoothDevice dev : devices) {
+             if (getSrcIdForCSMember(masterDevice, dev, srcInfo.getSourceId()) == -1) {
+                  if (devices.size() > 1) {
+                      //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
+                  } else {
+                      status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
+                  }
+                  sendRemoveBroadcastSourceCallback(masterDevice, BassClientStateMachine.INVALID_SRC_ID,
+                          status);
+                  triggerUnlockforCSet(masterDevice);
+                  return false;
+             }
+         }
 
          for (BluetoothDevice dev : devices) {
              BassClientStateMachine stateMachine = getOrCreateStateMachine(dev);
@@ -1033,7 +1033,7 @@ public class BCService extends ProfileService {
              m.obj = srcInfo;
              m.arg1 = stateMachine.USER;
              stateMachine.sendMessage(m);
-			 mQueuedOps = mQueuedOps + 1;
+             mQueuedOps = mQueuedOps + 1;
          }
 
         return true;
@@ -1043,7 +1043,7 @@ public class BCService extends ProfileService {
                                       BleBroadcastSourceInfo srcInfo
                                     ) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
-		int status;
+        int status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
         Log.i(TAG, "setBroadcastCode for " + devices +
                    "masterDevice" + masterDevice +
                    "Broadcast PIN" + srcInfo.getBroadcastCode());
@@ -1055,14 +1055,14 @@ public class BCService extends ProfileService {
 
         for (BluetoothDevice dev : devices) {
             if (getSrcIdForCSMember(masterDevice, dev, srcInfo.getSourceId()) == -1) {
-				 if (devices.size() > 1) {
+                 if (devices.size() > 1) {
                      //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
-				 } else {
-				     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
-				 }
+                 } else {
+                     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
+                 }
                  sendRemoveBroadcastSourceCallback(masterDevice, BassClientStateMachine.INVALID_SRC_ID,
                          status);
-				 triggerUnlockforCSet(masterDevice);
+                 triggerUnlockforCSet(masterDevice);
                  return false;
             }
         }
@@ -1081,7 +1081,7 @@ public class BCService extends ProfileService {
             m.obj = srcInfo;
             m.arg1 = stateMachine.FRESH;
             stateMachine.sendMessage(m);
-			mQueuedOps = mQueuedOps + 1;
+            mQueuedOps = mQueuedOps + 1;
         }
 
         return true;
@@ -1091,7 +1091,7 @@ public class BCService extends ProfileService {
                                     byte sourceId
                                  ) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
-		int status;
+        int status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
         Log.i(TAG,  "removeBroadcastSource for " + devices +
                    "masterDevice " + masterDevice +
                     "removeBroadcastSource: sourceId:" + sourceId);
@@ -1104,14 +1104,14 @@ public class BCService extends ProfileService {
 
         for (BluetoothDevice dev : devices) {
             if (getSrcIdForCSMember(masterDevice, dev, sourceId) == -1) {
-				 if (devices.size() > 1) {
+                 if (devices.size() > 1) {
                      //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
-				 } else {
-				     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
-				 }
+                 } else {
+                     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
+                 }
                  sendRemoveBroadcastSourceCallback(masterDevice, BassClientStateMachine.INVALID_SRC_ID,
                          status);
-				 triggerUnlockforCSet(masterDevice);
+                 triggerUnlockforCSet(masterDevice);
                  return false;
             }
         }
@@ -1127,7 +1127,7 @@ public class BCService extends ProfileService {
             m.arg1 = getSrcIdForCSMember(masterDevice, dev, sourceId);
             log("removeBroadcastSource: send message to SM " + dev);
             stateMachine.sendMessage(m);
-			mQueuedOps = mQueuedOps + 1;
+            mQueuedOps = mQueuedOps + 1;
         }
 
         return true;
@@ -1190,7 +1190,7 @@ public class BCService extends ProfileService {
         }
         synchronized (mSetManagers) {
             BassCsetManager sm = mSetManagers.get(setId);
-			log("getOrCreateCSetManager: hashmap Entry:" + sm);
+            log("getOrCreateCSetManager: hashmap Entry:" + sm);
             if (sm != null) {
                 return sm;
             }
