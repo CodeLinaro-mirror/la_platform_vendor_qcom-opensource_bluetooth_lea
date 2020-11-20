@@ -265,7 +265,7 @@ final class BassClientStateMachine extends StateMachine {
     private static final int BCAST_RCVR_STATE_ENC_STATUS_IDX = 14;
     private static final int BCAST_RCVR_STATE_METADATA_LENGTH_IDX = 15;
     private static final int BCAST_RCVR_STATE_METADATA_START_IDX = 16;
-    BassClientStateMachine(BluetoothDevice device, BassClientService svc,
+    BassClientStateMachine(BluetoothDevice device, BCService svc,
             Looper looper) {
         super(TAG + "(" + device.toString() + ")", looper);
         mDevice = device;
@@ -1150,6 +1150,7 @@ final class BassClientStateMachine extends StateMachine {
                  case READ_BASS_CHARACTERISTICS:
                      Log.w(TAG, "defer READ_BASS_CHARACTERISTICS requested!: " + mDevice);
                      deferMessage(message);
+                     break;
                  case CSIP_CONNECTION_STATE_CHANGED:
                      int state = (int)message.obj;
                     if (state == BluetoothProfile.STATE_CONNECTED) {
