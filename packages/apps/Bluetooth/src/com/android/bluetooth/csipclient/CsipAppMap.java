@@ -29,8 +29,8 @@
 
 package com.android.bluetooth.csipclient;
 
-import android.bluetooth.IBluetoothCsipCallbacks;
-import android.bluetooth.BluetoothCsipCallbacks;
+import android.bluetooth.IBluetoothGroupCallback;
+import android.bluetooth.BluetoothGroupCallback;
 
 import android.os.Binder;
 import android.os.IBinder;
@@ -68,18 +68,18 @@ public class CsipAppMap {
         public boolean isLocal;
 
         /* Callbacks to be given to application */
-        public IBluetoothCsipCallbacks appCb;
+        public IBluetoothGroupCallback appCb;
 
         /* Callbacks to be given to registered Bluetooth modules*/
-        public BluetoothCsipCallbacks  mCallback;
+        public BluetoothGroupCallback  mCallback;
 
         public boolean isRegistered;
 
         /** Death receipient */
         private IBinder.DeathRecipient mDeathRecipient;
 
-        CsipApp(UUID uuid, boolean isLocal, IBluetoothCsipCallbacks appCb,
-                BluetoothCsipCallbacks  localCallbacks) {
+        CsipApp(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
+                BluetoothGroupCallback  localCallbacks) {
             this.uuid = uuid;
             this.isLocal = isLocal;
             this.appCb = appCb;
@@ -110,8 +110,8 @@ public class CsipAppMap {
     /**
      * Add an entry to the application list.
      */
-    CsipApp add(UUID uuid, boolean isLocal, IBluetoothCsipCallbacks appCb,
-            BluetoothCsipCallbacks  localCallback) {
+    CsipApp add(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
+            BluetoothGroupCallback  localCallback) {
         synchronized (mApps) {
             CsipApp app = new CsipApp(uuid, isLocal, appCb, localCallback);
             mApps.add(app);

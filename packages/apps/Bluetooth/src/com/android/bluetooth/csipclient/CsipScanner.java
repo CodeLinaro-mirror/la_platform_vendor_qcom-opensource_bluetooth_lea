@@ -30,7 +30,7 @@
 package com.android.bluetooth.csipclient;
 
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothCsip;
+import android.bluetooth.BluetoothDeviceGroup;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothUuid;
 import android.bluetooth.le.BluetoothLeScanner;
@@ -138,6 +138,7 @@ public class CsipScanner {
         thread.start();
         mHandler = new CsipHandler(thread.getLooper());
         mCsipScanCallback = new CsipLeScanCallback();
+        ScanRecord.DATA_TYPE_GROUP_AD_TYPE = 0x2E;
         /* Testing: Property used for deciding scan and filter type. To be removed */
         mScanType = SystemProperties.getInt(
                      "persist.vendor.service.bt.csip.scantype", 1);
@@ -183,7 +184,7 @@ public class CsipScanner {
                     if (mScanType == 2) {
                         srvcData = record.getServiceData(PSRI_SERVICE_ADTYPE_UUID);
                     } else {
-                        srvcData = record.getPSRIData();
+                        srvcData = record.getGroupIdentifierData();
                     }
                     if (srvcData == null || srvcData.length != PSRI_LEN) {
                         Log.e(TAG, "PSRI data with incorrect length found "
@@ -196,7 +197,7 @@ public class CsipScanner {
 
                 // High priority msg received in front of the message queue
                 case MSG_SET_MEMBER_DISC_TIMEOUT:
-                    mDiscoveryStoppedReason = BluetoothCsip.DISCOVERY_STOPPED_BY_TIMEOUT;
+                    mDiscoveryStoppedReason = BluetoothDeviceGroup.DISCOVERY_STOPPED_BY_TIMEOUT;
                 case MSG_STOP_SET_DISCOVERY:
                     handleStopSetDiscovery();
                     break;
@@ -304,7 +305,7 @@ public class CsipScanner {
                 filters.add(new ScanFilter.Builder().setServiceData(
                         PSRI_SERVICE_ADTYPE_UUID, psri).build());
             } else if (mScanType == 1) {
-                filters.add(new ScanFilter.Builder().setPSRIBasedFiltering(true)
+                filters.add(new ScanFilter.Builder().setGroupBasedFiltering(true)
                                                     .build());
             }
             settingBuilder.setScanMode(ScanSettings.SCAN_MODE_BALANCED)
@@ -439,7 +440,7 @@ public class CsipScanner {
         if (mSetSize > 0 && mTotalDiscovered >= mSetSize) {
             // to immediatly ignore processing scan results after completion
             mScanResolution = false;
-            mDiscoveryStoppedReason = BluetoothCsip.DISCOVERY_COMPLETED;
+            mDiscoveryStoppedReason = BluetoothDeviceGroup.DISCOVERY_COMPLETED;
             mHandler.sendMessageAtFrontOfQueue(
                 mHandler.obtainMessage(MSG_STOP_SET_DISCOVERY));
         } else {

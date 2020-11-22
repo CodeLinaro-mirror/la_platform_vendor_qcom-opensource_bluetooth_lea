@@ -29,14 +29,14 @@
 
 package com.android.bluetooth.csipclient;
 
-import android.bluetooth.BluetoothCsip;
+import android.bluetooth.BluetoothDeviceGroup;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothUuid;
-import android.bluetooth.CoordinatedSet;
-import android.bluetooth.IBluetoothCsip;
-import android.bluetooth.IBluetoothCsipCallbacks;
-import android.bluetooth.BluetoothCsipCallbacks;
+import android.bluetooth.DeviceGroup;
+import android.bluetooth.IBluetoothDeviceGroup;
+import android.bluetooth.IBluetoothGroupCallback;
+import android.bluetooth.BluetoothGroupCallback;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -81,7 +81,7 @@ public class CsipService extends ProfileService {
 
     CsipAppMap mAppMap = new CsipAppMap();
 
-    private static List<CoordinatedSet> mCoordinatedSets = new ArrayList<CoordinatedSet>();
+    private static List<DeviceGroup> mCoordinatedSets = new ArrayList<DeviceGroup>();
 
     private static HashMap<Integer, byte[]> setSirkMap = new HashMap<Integer, byte[]>();
 
@@ -135,7 +135,7 @@ public class CsipService extends ProfileService {
                         BluetoothDevice.ERROR);
                     if (bondState == BluetoothDevice.BOND_NONE) {
                         int setId = getRemoteDeviceSetId(device, null);
-                        if (setId < BluetoothCsip.INVALID_SET_ID) {
+                        if (setId < BluetoothDeviceGroup.INVALID_GROUP_ID) {
                             Log.i(TAG, " Set Member "+ device +
                                     " unpaired. Set ID: " + setId);
                             removeSetMemberFromCSet(setId, device);
@@ -278,25 +278,25 @@ public class CsipService extends ProfileService {
                 }
             }
 
-            CoordinatedSet set = getCoordinatedSet(setId, false);
+            DeviceGroup set = getCoordinatedSet(setId, false);
             if (set == null) {
                 List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                 members.add(device);
-                set = new CoordinatedSet(setId, size, members,
+                set = new DeviceGroup(setId, size, members,
                         new ParcelUuid(inclSrvcUuid), lockSupport);
                 mCoordinatedSets.add(set);
             } else {
-                if (!set.getCoordinatedSetMembers().contains(device)) {
-                    set.getCoordinatedSetMembers().add(device);
+                if (!set.getDeviceGroupMembers().contains(device)) {
+                    set.getDeviceGroupMembers().add(device);
                 }
             }
             if (VDBG) Log.v(TAG, "Device " + device + " loaded in Set ("+ setId +")"
-                            + " Members: " + set.getCoordinatedSetMembers());
+                            + " Members: " + set.getDeviceGroupMembers());
         }
     }
 
     private static class CsipBinder
-            extends IBluetoothCsip.Stub implements IProfileServiceBinder {
+            extends IBluetoothDeviceGroup.Stub implements IProfileServiceBinder {
         private CsipService mService;
 
         private CsipService getService() {
@@ -349,9 +349,10 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public void registerCsipApp(ParcelUuid uuid, IBluetoothCsipCallbacks callback) {
-            if (DBG) {
-                Log.d(TAG, "registerCsipApp");
+        public void registerGroupClientApp(ParcelUuid uuid,
+                IBluetoothGroupCallback callback) {
+            if (VDBG) {
+                Log.d(TAG, "registerGroupClientApp");
             }
             CsipService service = getService();
             if (service == null) {
@@ -361,9 +362,9 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public void unregisterCsipApp(int appId) {
-            if (DBG) {
-                    Log.d(TAG, "unregisterCsipApp");
+        public void unregisterGroupClientApp(int appId) {
+            if (VDBG) {
+                    Log.d(TAG, "unregisterGroupClientApp");
             }
             CsipService service = getService();
             if (service == null) {
@@ -373,54 +374,55 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public void setLockValue(int appId, int setId, List<BluetoothDevice> devices,
+        public void setExclusiveAccess(int appId, int groupId, List<BluetoothDevice> devices,
                    int value) {
-            if (DBG) {
-                Log.d(TAG, "setLockValue");
+            if (VDBG) {
+                Log.d(TAG, "setExclusiveAccess");
             }
             CsipService service = getService();
             if (service == null) {
                 return;
             }
-            service.setLockValue(appId, setId, devices, value);
+            service.setLockValue(appId, groupId, devices, value);
         }
 
         @Override
-        public void startSetDiscovery(int appId, int setId) throws RemoteException  {
-            if (DBG) {
-                Log.d(TAG, "startSetDiscovery");
+        public void startGroupDiscovery(int appId, int groupId) throws RemoteException  {
+            if (VDBG) {
+                Log.d(TAG, "startGroupDiscovery");
             }
             CsipService service = getService();
             if (service == null) {
                 return;
             }
-            service.startSetDiscovery(appId, setId);
+            service.startSetDiscovery(appId, groupId);
         }
 
         @Override
-        public void stopSetDiscovery(int appId, int setId) {
-            if (DBG) {
-                Log.d(TAG, "stopSetDiscovery");
+        public void stopGroupDiscovery(int appId, int groupId) {
+            if (VDBG) {
+                Log.d(TAG, "stopGroupDiscovery");
             }
             CsipService service = getService();
             if (service == null) {
                 return;
             }
 
-            service.stopSetDiscovery(appId, setId);
+            service.stopSetDiscovery(appId, groupId);
         }
 
         @Override
-        public void getLockStatus(int appId, int setId, List<BluetoothDevice> devices) {
+        public void getExclusiveAccessStatus(int appId, int groupId,
+                List<BluetoothDevice> devices) {
             if (DBG) {
                 Log.d(TAG, "getLockStatus");
             }
         }
 
         @Override
-        public List<CoordinatedSet> getDiscoveredCoordinatedSets(boolean mPublicAddr) {
+        public List<DeviceGroup> getDiscoveredGroups(boolean mPublicAddr) {
             if (DBG) {
-                Log.d(TAG, "getDiscoveredCoordinatedSets");
+                Log.d(TAG, "getDiscoveredGroups");
             }
             CsipService service = getService();
             if (service == null) {
@@ -430,9 +432,9 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public CoordinatedSet getCoordinatedSet(int setId, boolean mPublicAddr) {
+        public DeviceGroup getDeviceGroup(int setId, boolean mPublicAddr) {
             if (DBG) {
-                Log.d(TAG, "getCoordinatedSet");
+                Log.d(TAG, "getGroup");
             }
             CsipService service = getService();
             if (service == null) {
@@ -442,10 +444,10 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public int getRemoteDeviceSetId (BluetoothDevice device, ParcelUuid uuid,
+        public int getRemoteDeviceGroupId (BluetoothDevice device, ParcelUuid uuid,
                 boolean mPublicAddr) {
             if (DBG) {
-                Log.d(TAG, "getRemoteDeviceSetId");
+                Log.d(TAG, "getRemoteDeviceGroupId");
             }
             CsipService service = getService();
             if (service == null) {
@@ -455,9 +457,9 @@ public class CsipService extends ProfileService {
         }
 
         @Override
-        public boolean isSetDiscoveryInProgress (int setId) {
+        public boolean isGroupDiscoveryInProgress (int setId) {
             if (DBG) {
-                Log.d(TAG, "isSetDiscoveryInProgress");
+                Log.d(TAG, "isGroupDiscoveryInProgress");
             }
             CsipService service = getService();
             if (service == null) {
@@ -492,7 +494,7 @@ public class CsipService extends ProfileService {
     }
 
     /* for registration of other Bluetooth profile in Bluetooth App Space*/
-    public void registerCsipModule(BluetoothCsipCallbacks callback) {
+    public void registerCsipModule(BluetoothGroupCallback callback) {
         Log.d(TAG, "registerCsipModule");
 
         UUID uuid;
@@ -507,8 +509,8 @@ public class CsipService extends ProfileService {
     }
 
     /* Registers CSIP App or module with CSIP native layer */
-    public void registerCsipApp(UUID uuid, IBluetoothCsipCallbacks appCb,
-            BluetoothCsipCallbacks localCallback) {
+    public void registerCsipApp(UUID uuid, IBluetoothGroupCallback appCb,
+            BluetoothGroupCallback localCallback) {
         if (DBG) {
             Log.d(TAG, "registerCsipApp: UUID = " + uuid.toString());
         }
@@ -534,7 +536,7 @@ public class CsipService extends ProfileService {
             Log.d(TAG, "unregisterCsipApp: appId = " + appId);
         }
 
-		if (mCsipNativeInterface == null) return;
+        if (mCsipNativeInterface == null) return;
         mAppMap.remove(appId);
         mCsipNativeInterface.unregisterCsipApp(appId);
     }
@@ -547,7 +549,7 @@ public class CsipService extends ProfileService {
                     ", value = " + value + ", set Members = " + devices);
         }
 
-		if (mCsipNativeInterface == null) return;
+        if (mCsipNativeInterface == null) return;
         // appId and setId validation is done at stack layer
         mCsipNativeInterface.setLockValue(appId, setId, devices, value);
     }
@@ -565,21 +567,21 @@ public class CsipService extends ProfileService {
             return;
         }
 
-        CoordinatedSet cSet = getCoordinatedSet(setId, true);
+        DeviceGroup cSet = getCoordinatedSet(setId, true);
         if (cSet == null || !setSirkMap.containsKey(setId)) {
             Log.e(TAG, "Invalid Set Id: " + setId);
             mCurrentSetDisc = null;
-            app.appCb.onSetDiscoveryStatusChanged(setId, BluetoothCsip.SET_DISCOVERY_STOPPED,
-                    BluetoothCsip.DISCOVERY_NOT_STARTED_INVALID_PARAMS);
+            app.appCb.onGroupDiscoveryStatusChanged(setId, BluetoothDeviceGroup.GROUP_DISCOVERY_STOPPED,
+                    BluetoothDeviceGroup.DISCOVERY_NOT_STARTED_INVALID_PARAMS);
             return;
         }
 
         /* check if all set members are already discovered */
-        int setSize = cSet.getCoordinatedSetSize();
-        if (setSize != 0 && cSet.getTotalDiscoveredSetMembers() >= setSize) {
-            app.appCb.onSetDiscoveryStatusChanged(setId,
-                    BluetoothCsip.SET_DISCOVERY_STOPPED,
-                    BluetoothCsip.DISCOVERY_COMPLETED);
+        int setSize = cSet.getDeviceGroupSize();
+        if (setSize != 0 && cSet.getTotalDiscoveredGroupDevices() >= setSize) {
+            app.appCb.onGroupDiscoveryStatusChanged(setId,
+                    BluetoothDeviceGroup.GROUP_DISCOVERY_STOPPED,
+                    BluetoothDeviceGroup.DISCOVERY_COMPLETED);
             return;
         }
 
@@ -601,7 +603,7 @@ public class CsipService extends ProfileService {
 
         /*TODO: Optimize logic if device type is UNKNOWN */
         try {
-            BluetoothDevice device = cSet.getCoordinatedSetMembers().get(0);
+            BluetoothDevice device = cSet.getDeviceGroupMembers().get(0);
             transport = device.getType();
         } catch (IndexOutOfBoundsException e) {
             Log.e(TAG, "Invalid Set- No device found : " + e);
@@ -610,14 +612,14 @@ public class CsipService extends ProfileService {
         }
 
         mCsipScanner.startSetDiscovery(setId, sirk, transport,
-                cSet.getCoordinatedSetSize(), cSet.getCoordinatedSetMembers());
+                cSet.getDeviceGroupSize(), cSet.getDeviceGroupMembers());
         mCurrentSetDisc.mDiscInProgress = true;
 
         try {
             if (app.appCb != null) {
-                app.appCb.onSetDiscoveryStatusChanged(setId,
-                        BluetoothCsip.SET_DISCOVERY_STARTED,
-                        BluetoothCsip.DISCOVERY_STARTED_BY_APPL);
+                app.appCb.onGroupDiscoveryStatusChanged(setId,
+                        BluetoothDeviceGroup.GROUP_DISCOVERY_STARTED,
+                        BluetoothDeviceGroup.DISCOVERY_STARTED_BY_APPL);
             }
         } catch (RemoteException e) {
             Log.e(TAG, "Exception : " + e);
@@ -645,7 +647,7 @@ public class CsipService extends ProfileService {
             return;
         }
 
-        mCsipScanner.stopSetDiscovery(setId, BluetoothCsip.DISCOVERY_STOPPED_BY_APPL);
+        mCsipScanner.stopSetDiscovery(setId, BluetoothDeviceGroup.DISCOVERY_STOPPED_BY_APPL);
     }
 
     /* Reading lock status of coordinated set for ordered access procedure */
@@ -656,23 +658,23 @@ public class CsipService extends ProfileService {
     /* To connect to Coordinated Set Device */
     public void connect (int appId, BluetoothDevice device) {
         Log.d(TAG, "connect Device: " + device + ", appId: " + appId);
-		if (mCsipNativeInterface == null) return;
+        if (mCsipNativeInterface == null) return;
         mCsipNativeInterface.connectSetDevice(appId, device);
     }
 
     /* To disconnect from Coordinated Set Device */
     public void disconnect (int appId, BluetoothDevice device) {
         Log.d(TAG, "disconnect Device: " + device + ", appId: " + appId);
-		if (mCsipNativeInterface == null) return;
+        if (mCsipNativeInterface == null) return;
         mCsipNativeInterface.disconnectSetDevice(appId, device);
     }
 
-    public List<CoordinatedSet> getDiscoveredCoordinatedSets() {
+    public List<DeviceGroup> getDiscoveredCoordinatedSets() {
         return getDiscoveredCoordinatedSets(true);
     }
 
     /* returns all discovered coordinated sets  */
-    public List<CoordinatedSet> getDiscoveredCoordinatedSets(boolean mPublicAddr) {
+    public List<DeviceGroup> getDiscoveredCoordinatedSets(boolean mPublicAddr) {
         if (DBG) {
             Log.d(TAG, "getDiscoveredCoordinatedSets");
         }
@@ -681,21 +683,21 @@ public class CsipService extends ProfileService {
         // Iterate on coordinated sets
         // check address type. Replace with public if requested
         if (mPublicAddr) {
-            List<CoordinatedSet> coordinatedSets = new ArrayList<CoordinatedSet>();
+            List<DeviceGroup> coordinatedSets = new ArrayList<DeviceGroup>();
             AdapterService adapterService = Objects.requireNonNull(
                     AdapterService.getAdapterService(),
                     "AdapterService cannot be null");
-            for (CoordinatedSet set: mCoordinatedSets) {
-                CoordinatedSet cSet = new CoordinatedSet(
-                            set.getCoordinatedSetId(), set.getCoordinatedSetSize(),
+            for (DeviceGroup set: mCoordinatedSets) {
+                DeviceGroup cSet = new DeviceGroup(
+                            set.getDeviceGroupId(), set.getDeviceGroupSize(),
                             new ArrayList<BluetoothDevice>(),
-                            set.getIncludingServiceUUID(), set.isLockSupported());
-                for (BluetoothDevice device: set.getCoordinatedSetMembers()) {
+                            set.getIncludingServiceUUID(), set.isExclusiveAccessSupported());
+                for (BluetoothDevice device: set.getDeviceGroupMembers()) {
                     BluetoothDevice publicDevice = device;
                     if (adapterService.isIgnoreDevice(device)) {
                         publicDevice = adapterService.getIdentityAddress(device);
                     }
-                    cSet.getCoordinatedSetMembers().add(publicDevice);
+                    cSet.getDeviceGroupMembers().add(publicDevice);
                 }
                 coordinatedSets.add(cSet);
             }
@@ -705,12 +707,12 @@ public class CsipService extends ProfileService {
         return mCoordinatedSets;
     }
 
-    public static CoordinatedSet getCoordinatedSet(int setId) {
+    public static DeviceGroup getCoordinatedSet(int setId) {
         return getCoordinatedSet(setId, true);
     }
 
     /* returns requested coordinated set */
-    public static CoordinatedSet getCoordinatedSet(int setId, boolean mPublicAddr) {
+    public static DeviceGroup getCoordinatedSet(int setId, boolean mPublicAddr) {
         if (DBG) {
             Log.d(TAG, "getCoordinatedSet : setId = " + setId
                     + " mPublicAddr: " + mPublicAddr);
@@ -719,24 +721,24 @@ public class CsipService extends ProfileService {
         AdapterService adapterService = Objects.requireNonNull(
                 AdapterService.getAdapterService(), "AdapterService cannot be null");
 
-        for (CoordinatedSet cSet: mCoordinatedSets) {
-            if (cSet.getCoordinatedSetId() == setId) {
+        for (DeviceGroup cSet: mCoordinatedSets) {
+            if (cSet.getDeviceGroupId() == setId) {
                 if (!mPublicAddr) {
                     return cSet;
 
                 // Public addresses are requested. Replace address with public addr
                 } else {
-                    CoordinatedSet set = new CoordinatedSet(
-                            cSet.getCoordinatedSetId(), cSet.getCoordinatedSetSize(),
+                    DeviceGroup set = new DeviceGroup(
+                            cSet.getDeviceGroupId(), cSet.getDeviceGroupSize(),
                             new ArrayList<BluetoothDevice>(),
-                            cSet.getIncludingServiceUUID(), cSet.isLockSupported());
-                    for (BluetoothDevice device: cSet.getCoordinatedSetMembers()) {
+                            cSet.getIncludingServiceUUID(), cSet.isExclusiveAccessSupported());
+                    for (BluetoothDevice device: cSet.getDeviceGroupMembers()) {
                         if (device.getBondState() == BluetoothDevice.BOND_BONDED) {
                             BluetoothDevice publicDevice = device;
                             if (adapterService.isIgnoreDevice(device)) {
                                 publicDevice = adapterService.getIdentityAddress(device);
                             }
-                            set.getCoordinatedSetMembers().add(publicDevice);
+                            set.getDeviceGroupMembers().add(publicDevice);
                         }
                     }
                     return set;
@@ -783,11 +785,11 @@ public class CsipService extends ProfileService {
             uuid = new ParcelUuid(EMPTY_UUID);
         }
 
-        for (CoordinatedSet cSet: mCoordinatedSets) {
-            if ((cSet.getCoordinatedSetMembers().contains(device) ||
-                    cSet.getCoordinatedSetMembers().contains(setDevice))
+        for (DeviceGroup cSet: mCoordinatedSets) {
+            if ((cSet.getDeviceGroupMembers().contains(device) ||
+                    cSet.getDeviceGroupMembers().contains(setDevice))
                     && cSet.getIncludingServiceUUID().equals(uuid)) {
-                return cSet.getCoordinatedSetId();
+                return cSet.getDeviceGroupId();
             }
         }
 
@@ -800,10 +802,10 @@ public class CsipService extends ProfileService {
     public void removeSetMemberFromCSet(int setId, BluetoothDevice device) {
         Log.d(TAG, "removeSetMemberFromCSet: setId = " + setId + ", Device: " + device);
 
-        CoordinatedSet cSet = getCoordinatedSet(setId, false);
+        DeviceGroup cSet = getCoordinatedSet(setId, false);
         if (cSet != null) {
-            cSet.getCoordinatedSetMembers().remove(device);
-            if (cSet.getCoordinatedSetMembers().size() == 0) {
+            cSet.getDeviceGroupMembers().remove(device);
+            if (cSet.getDeviceGroupMembers().size() == 0) {
                 Log.i(TAG, "Last member unpaired. Removing Coordinated Set from database");
                 mCoordinatedSets.remove(cSet);
                 return;
@@ -812,8 +814,8 @@ public class CsipService extends ProfileService {
 
         cSet = getCoordinatedSet(setId, true);
         if (cSet != null) {
-            cSet.getCoordinatedSetMembers().remove(device);
-            if (cSet.getCoordinatedSetMembers().size() == 0) {
+            cSet.getDeviceGroupMembers().remove(device);
+            if (cSet.getDeviceGroupMembers().size() == 0) {
                 Log.i(TAG, "Last member unpaired. Removing Coordinated Set from database");
                 mCoordinatedSets.remove(cSet);
             }
@@ -822,12 +824,12 @@ public class CsipService extends ProfileService {
 
     public void printAllCoordinatedSets() {
         if (VDBG) {
-            for (CoordinatedSet set: mCoordinatedSets) {
-                Log.i(TAG, "SET_ID: " + set.getCoordinatedSetId()
-                    + ", size = " + set.getCoordinatedSetSize()
-                    + ", discovered = " + set.getTotalDiscoveredSetMembers()
+            for (DeviceGroup set: mCoordinatedSets) {
+                Log.i(TAG, "SET_ID: " + set.getDeviceGroupId()
+                    + ", size = " + set.getDeviceGroupSize()
+                    + ", discovered = " + set.getTotalDiscoveredGroupDevices()
                     + ", Including Srvc Uuid = "+ set.getIncludingServiceUUID()
-                    + ", members = " + set.getCoordinatedSetMembers());
+                    + ", members = " + set.getDeviceGroupMembers());
             }
         }
     }
@@ -847,10 +849,10 @@ public class CsipService extends ProfileService {
         // Give callback to the application that app has been registered
         try {
             if (app.isRegistered && app.isLocal) {
-                app.mCallback.onCsipAppRegistered(status, appId);
+                app.mCallback.onGroupClientAppRegistered(status, appId);
             } else if (app.isRegistered && !app.isLocal) {
                 app.linkToDeath(new CsipAppDeathRecipient(appId));
-                app.appCb.onCsipAppRegistered(status, appId);
+                app.appCb.onGroupClientAppRegistered(status, appId);
             }
         } catch (RemoteException e) {
             Log.e(TAG, "Exception : " + e);
@@ -884,10 +886,10 @@ public class CsipService extends ProfileService {
     /* When a new set member is discovered as a part of Set Discovery procedure */
     protected void onSetMemberFound (int setId, BluetoothDevice device) {
         Log.d(TAG, " setId: " + setId + ", SetMember: " + device);
-        for (CoordinatedSet cSet: mCoordinatedSets) {
-            if (cSet.getCoordinatedSetId() == setId
-                    && !cSet.getCoordinatedSetMembers().contains(device)) {
-                cSet.getCoordinatedSetMembers().add(device);
+        for (DeviceGroup cSet: mCoordinatedSets) {
+            if (cSet.getDeviceGroupId() == setId
+                    && !cSet.getDeviceGroupMembers().contains(device)) {
+                cSet.getDeviceGroupMembers().add(device);
                 break;
             }
         }
@@ -905,7 +907,7 @@ public class CsipService extends ProfileService {
 
         try {
             if (app.appCb != null) {
-                app.appCb.onSetMemberFound(setId, device);
+                app.appCb.onGroupDeviceFound(setId, device);
             }
         } catch (RemoteException e) {
             Log.e(TAG, "Exception : " + e);
@@ -930,14 +932,14 @@ public class CsipService extends ProfileService {
 
         try {
             if (app.appCb != null) {
-                app.appCb.onSetDiscoveryStatusChanged(setId,
-                        BluetoothCsip.SET_DISCOVERY_STOPPED, reason);
+                app.appCb.onGroupDiscoveryStatusChanged(setId,
+                        BluetoothDeviceGroup.GROUP_DISCOVERY_STOPPED, reason);
             }
 
-            CoordinatedSet cSet = getCoordinatedSet(setId, false);
+            DeviceGroup cSet = getCoordinatedSet(setId, false);
             if (VDBG && cSet != null) {
                 Log.i(TAG, "Coordinated Set: setId" + setId + ", members: "
-                        + cSet.getCoordinatedSetMembers());
+                        + cSet.getDeviceGroupMembers());
             }
 
             if (mPendingSetDisc != null) {
@@ -962,7 +964,7 @@ public class CsipService extends ProfileService {
         // Form Coordinated Set Object and store in ArrayList
         List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
         devices.add(device);
-        CoordinatedSet cSet = new CoordinatedSet(setId, size, devices,
+        DeviceGroup cSet = new DeviceGroup(setId, size, devices,
                 new ParcelUuid(pSrvcUuid), lockSupport);
         mCoordinatedSets.add(cSet);
 
@@ -974,7 +976,7 @@ public class CsipService extends ProfileService {
             for (CsipAppMap.CsipApp app: mAppMap.mApps) {
                 if (app.isRegistered && !app.isLocal) {
                      if (app.appCb != null)//temp check
-                    app.appCb.onNewSetFound(setId, device, new ParcelUuid(pSrvcUuid));
+                    app.appCb.onNewGroupFound(setId, device, new ParcelUuid(pSrvcUuid));
                 }
             }
         } catch (RemoteException e) {
@@ -1000,10 +1002,10 @@ public class CsipService extends ProfileService {
          *           from pair new device UI option. Not required to send onSetMemberFound
          *           callback to application*/
         if (setSirkMap.containsKey(setId)) {
-            for (CoordinatedSet cSet: mCoordinatedSets) {
-                if (cSet.getCoordinatedSetId() == setId &&
-                        (!cSet.getCoordinatedSetMembers().contains(device))) {
-                    cSet.getCoordinatedSetMembers().add(device);
+            for (DeviceGroup cSet: mCoordinatedSets) {
+                if (cSet.getDeviceGroupId() == setId &&
+                        (!cSet.getDeviceGroupMembers().contains(device))) {
+                    cSet.getDeviceGroupMembers().add(device);
                     break;
                 }
             }
@@ -1025,9 +1027,9 @@ public class CsipService extends ProfileService {
 
         try {
             if (app.isRegistered && app.isLocal) {
-                app.mCallback.onLockStatusChanged(setId, value, status, devices);
+                app.mCallback.onExclusiveAccessChanged(setId, value, status, devices);
             } else if (app.isRegistered && !app.isLocal) {
-                app.appCb.onLockStatusChanged(setId, value, status, devices);
+                app.appCb.onExclusiveAccessChanged(setId, value, status, devices);
             }
         } catch (RemoteException e) {
             Log.e(TAG, "Exception : " + e);
@@ -1047,9 +1049,9 @@ public class CsipService extends ProfileService {
 
         try {
             if (app.isRegistered && app.isLocal) {
-                app.mCallback.onLockAvailable(setId, device);
+                app.mCallback.onExclusiveAccessAvailable(setId, device);
             } else if (app.isRegistered && !app.isLocal) {
-                app.appCb.onLockAvailable(setId, device);
+                app.appCb.onExclusiveAccessAvailable(setId, device);
             }
         } catch (RemoteException e) {
             Log.e(TAG, "Exception : " + e);
