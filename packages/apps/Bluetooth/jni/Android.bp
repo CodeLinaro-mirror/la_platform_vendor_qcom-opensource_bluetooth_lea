@@ -21,6 +21,7 @@ cc_library_static {
     defaults: ["libbluetoothqti_jni_lea_default"],
     srcs: [
         "com_android_bluetooth_btservice_AdapterServiceExt.cpp",
+        //"com_android_bluetooth_pacs_client.cpp",
         "com_android_bluetooth_bap_broadcast.cpp",
         "com_android_bluetooth_csip_client.cpp",
         "com_android_bluetooth_cap.cpp",
