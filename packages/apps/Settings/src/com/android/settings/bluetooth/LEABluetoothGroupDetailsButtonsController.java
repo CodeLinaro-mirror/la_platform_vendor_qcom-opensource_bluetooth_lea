@@ -111,7 +111,7 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
             //atleast one of the member BASS is connected enable "Add LE source"
             addLeSource = true;
          }
-         mGroupOptions.setAddLeSourceGroupButtonText(R.string.addle_source_group);
+         mGroupOptions.setAddLeSourceGroupButtonText(R.string.add_source_group);
          mGroupOptions.setAddLeSourceGroupButtonEnabled(addLeSource);
          mGroupOptions.setAddLeSourceGroupButtonVisible(addLeSource);
          if (addLeSource) {
@@ -259,7 +259,7 @@ public class LEABluetoothGroupDetailsButtonsController extends LEABluetoothGroup
             //atleast one of the member BASS is connected enable "Add LE source"
             addLeSource = true;
          }
-         mGroupOptions.setAddLeSourceGroupButtonText(R.string.addle_source_group);
+         mGroupOptions.setAddLeSourceGroupButtonText(R.string.add_source_group);
          mGroupOptions.setAddLeSourceGroupButtonEnabled(addLeSource);
          mGroupOptions.setAddLeSourceGroupButtonVisible(addLeSource);
          if (addLeSource) {

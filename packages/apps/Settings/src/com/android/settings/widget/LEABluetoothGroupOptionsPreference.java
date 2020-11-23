@@ -87,7 +87,7 @@ public class LEABluetoothGroupOptionsPreference extends Preference {
         super.onBindViewHolder(holder);
         holder.setDividerAllowedAbove(true);
         holder.setDividerAllowedBelow(true);
-        mBtnAddLeSrcGroup.mButton = (Button) holder.findViewById(R.id.id_btn_group_addle_source);
+        mBtnAddLeSrcGroup.mButton = (Button) holder.findViewById(R.id.id_btn_group_add_source);
         mBtnConnect.mButton = (Button) holder.findViewById(R.id.id_btn_connect);
         mBtnForget.mButton = (Button) holder.findViewById(R.id.id_btn_forget);
         mBtnDisconnect.mButton = (Button) holder.findViewById(R.id.id_btn_disconnect);

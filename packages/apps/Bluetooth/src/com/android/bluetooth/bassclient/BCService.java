@@ -928,8 +928,8 @@ public class BCService extends ProfileService {
             return false;
         }
         if (isRoomForBroadcastSourceAddition(devices) == false) {
-            //sendAddBroadcastSourceCallback(masterDevice,
-            //    BassClientStateMachine.INVALID_SRC_ID, BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT);
+            sendAddBroadcastSourceCallback(masterDevice,
+                BassClientStateMachine.INVALID_SRC_ID, BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT);
             triggerUnlockforCSet(masterDevice);
             return false;
         }
@@ -1009,7 +1009,7 @@ public class BCService extends ProfileService {
          for (BluetoothDevice dev : devices) {
              if (getSrcIdForCSMember(masterDevice, dev, srcInfo.getSourceId()) == -1) {
                   if (devices.size() > 1) {
-                      //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
+                      status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
                   } else {
                       status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
                   }
@@ -1056,7 +1056,7 @@ public class BCService extends ProfileService {
         for (BluetoothDevice dev : devices) {
             if (getSrcIdForCSMember(masterDevice, dev, srcInfo.getSourceId()) == -1) {
                  if (devices.size() > 1) {
-                     //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
+                     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
                  } else {
                      status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
                  }
@@ -1105,7 +1105,7 @@ public class BCService extends ProfileService {
         for (BluetoothDevice dev : devices) {
             if (getSrcIdForCSMember(masterDevice, dev, sourceId) == -1) {
                  if (devices.size() > 1) {
-                     //status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
+                     status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP;
                  } else {
                      status = BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID;
                  }

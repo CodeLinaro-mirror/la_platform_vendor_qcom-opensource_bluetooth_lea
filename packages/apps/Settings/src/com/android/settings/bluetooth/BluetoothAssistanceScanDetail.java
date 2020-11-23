@@ -129,6 +129,41 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
             case BleBroadcastAudioScanAssistCallback.BASS_STATUS_DUPLICATE_ADDITION :
                 errorMessage = R.string.bluetooth_source_dup_addition_error_message;
                 break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT :
+                errorMessage = R.string.bluetooth_source_no_empty_slot_error_message;
+                break;
+        }
+        return errorMessage;
+    }
+
+    private int getSourceRemovalErrMessage(int status) {
+        int errorMessage = R.string.bluetooth_source_removal_error_message;
+        switch (status) {
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_FATAL :
+                errorMessage = R.string.bluetooth_source_removal_error_message;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP :
+                errorMessage = R.string.bluetooth_source_remove_invalid_group_op;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID :
+                errorMessage = R.string.bluetooth_source_remove_invalid_src_id;
+                break;
+        }
+        return errorMessage;
+    }
+
+    private int getSourceUpdateErrMessage(int status) {
+        int errorMessage = R.string.bluetooth_source_update_error_message;
+        switch (status) {
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_FATAL :
+                errorMessage = R.string.bluetooth_source_update_error_message;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_GROUP_OP :
+                errorMessage = R.string.bluetooth_source_update_invalid_group_op;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID :
+                errorMessage = R.string.bluetooth_source_update_invalid_src_id;
+                break;
         }
         return errorMessage;
     }
@@ -234,7 +269,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
              if (status != BleBroadcastAudioScanAssistCallback.BASS_STATUS_SUCCESS) {
                  String aliasName = getBluetoothName(rcvr);
                  mCommonMsgDialog = BroadcastScanAssistanceUtils.showScanAssistError(mContext, aliasName,
-                    R.string.bluetooth_source_update_error_message, commonMessageListener);
+                    getSourceUpdateErrMessage(status), commonMessageListener);
              }
         };
 
@@ -258,7 +293,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
              if (status != BleBroadcastAudioScanAssistCallback.BASS_STATUS_SUCCESS) {
                   String aliasName = getBluetoothName(rcvr);
                  mCommonMsgDialog = BroadcastScanAssistanceUtils.showScanAssistError(mContext, aliasName,
-                    R.string.bluetooth_source_removal_error_message, commonMessageListener);
+                    getSourceRemovalErrMessage(status), commonMessageListener);
              }
         };
     };
@@ -520,7 +555,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
                  BroadcastScanAssistanceUtils.debug(TAG, "Local Adapter");
                  mBroadcastPinCode = null;
                  broadcastPIN.setVisibility(View.INVISIBLE);
-				 if (mGroupOperation) {
+                 if (mGroupOperation) {
                      message = context.getString(R.string.bluetooth_col_grp_source_selection_options_detail, name);
                  } else {
                      message = context.getString(R.string.bluetooth_col_source_selection_options_detail, name);

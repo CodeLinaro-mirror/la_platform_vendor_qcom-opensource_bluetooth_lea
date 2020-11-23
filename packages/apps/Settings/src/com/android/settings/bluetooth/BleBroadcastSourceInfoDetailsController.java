@@ -581,7 +581,7 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
             //enable the Input controls
             if (mPAsyncCtrlNeeded) {
                 mSourceMetadataSyncSwitchPref.setEnabled(true);
-            }    
+            }
             mSourceAudioSyncSwitchPref.setEnabled(true);
             mSourceUpdateBcastCodePref.setEnabled(isPinUpdatedNeeded());
 
@@ -624,9 +624,14 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
                 } else {
                     mSourceMetadataPref.setSummary("NONE");
                 }
-
-                //Remove source Info button
-                mSourceUpdateSourceInfoPref.setButton2Enabled(true);
+                if (mBleBroadcastSourceInfo != null &&
+                    (mBleBroadcastSourceInfo.getMetadataSyncState() != BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_IN_SYNC &&
+                    mBleBroadcastSourceInfo.getAudioSyncState() != BleBroadcastSourceInfo.BROADCAST_ASSIST_AUDIO_SYNC_STATE_SYNCHRONIZED)) {
+                    //Remove source Info button
+                    mSourceUpdateSourceInfoPref.setButton2Enabled(true);
+                } else {
+                    mSourceUpdateSourceInfoPref.setButton2Enabled(false);
+                }
             }
             //User can update OR remove only if the Source info is not an Empty Entry
             if (mIsValueChanged || isBroadcastPINUpdated) {

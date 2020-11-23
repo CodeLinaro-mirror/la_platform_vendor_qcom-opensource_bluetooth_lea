@@ -50,32 +50,34 @@ import java.util.List;
  */
 public abstract class BleBroadcastAudioScanAssistCallback {
 
-	/** @hide */
-	@IntDef(prefix = "BASS_STATUS_", value = {
-			  BASS_STATUS_SUCCESS,
-			  BASS_STATUS_FAILURE,
-			  BASS_STATUS_FATAL,
-			  BASS_STATUS_TXN_TIMEOUT,
-			  BASS_STATUS_INVALID_SOURCE_ID,
-			  BASS_STATUS_COLOCATED_SRC_UNAVAILABLE,
-			  BASS_STATUS_INVALID_SOURCE_SELECTED,
-			  BASS_STATUS_SOURCE_UNAVAILABLE,
-			  BASS_STATUS_DUPLICATE_ADDITION,
-	})
+    /** @hide */
+    @IntDef(prefix = "BASS_STATUS_", value = {
+              BASS_STATUS_SUCCESS,
+              BASS_STATUS_FAILURE,
+              BASS_STATUS_FATAL,
+              BASS_STATUS_TXN_TIMEOUT,
+              BASS_STATUS_INVALID_SOURCE_ID,
+              BASS_STATUS_COLOCATED_SRC_UNAVAILABLE,
+              BASS_STATUS_INVALID_SOURCE_SELECTED,
+              BASS_STATUS_SOURCE_UNAVAILABLE,
+              BASS_STATUS_DUPLICATE_ADDITION,
+    })
 
-	@Retention(RetentionPolicy.SOURCE)
-	public @interface Bass_Status {}
+    @Retention(RetentionPolicy.SOURCE)
+    public @interface Bass_Status {}
 
-	public static final int BASS_STATUS_SUCCESS = 0x00;
-	public static final int BASS_STATUS_FAILURE = 0x01;
-	public static final int BASS_STATUS_FATAL = 0x02;
-	public static final int BASS_STATUS_TXN_TIMEOUT = 0x03;
+    public static final int BASS_STATUS_SUCCESS = 0x00;
+    public static final int BASS_STATUS_FAILURE = 0x01;
+    public static final int BASS_STATUS_FATAL = 0x02;
+    public static final int BASS_STATUS_TXN_TIMEOUT = 0x03;
 
-	public static final int BASS_STATUS_INVALID_SOURCE_ID = 0x04;
-	public static final int BASS_STATUS_COLOCATED_SRC_UNAVAILABLE = 0x05;
-	public static final int BASS_STATUS_INVALID_SOURCE_SELECTED = 0x06;
-	public static final int BASS_STATUS_SOURCE_UNAVAILABLE = 0x07;
-	public static final int BASS_STATUS_DUPLICATE_ADDITION = 0x08;
+    public static final int BASS_STATUS_INVALID_SOURCE_ID = 0x04;
+    public static final int BASS_STATUS_COLOCATED_SRC_UNAVAILABLE = 0x05;
+    public static final int BASS_STATUS_INVALID_SOURCE_SELECTED = 0x06;
+    public static final int BASS_STATUS_SOURCE_UNAVAILABLE = 0x07;
+    public static final int BASS_STATUS_DUPLICATE_ADDITION = 0x08;
+    public static final int BASS_STATUS_NO_EMPTY_SLOT = 0x09;
+    public static final int BASS_STATUS_INVALID_GROUP_OP = 0x10;
 
     /**
      * Callback when BLE broadcast audio source found.

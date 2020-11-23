@@ -138,7 +138,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     }
 
     static boolean isBassclientSupported() {
-        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bassclient", true);
+        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
         log("BluetoothScanOffloader: isBassclientSupported returns " + isBassclientSupported);
         return isBassclientSupported;
     }

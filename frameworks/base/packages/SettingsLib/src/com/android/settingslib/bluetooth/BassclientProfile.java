@@ -265,7 +265,7 @@ public class BassclientProfile implements LocalBluetoothProfile {
     }
 
     static boolean isBassclientSupported() {
-        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bassclient", true);
+        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
         Log.d(TAG, "BluetoothScanOffloader: isBassclientSupported returns " + isBassclientSupported);
         return isBassclientSupported;
     }
