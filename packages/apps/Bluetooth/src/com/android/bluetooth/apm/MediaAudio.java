@@ -70,6 +70,7 @@ public class MediaAudio {
     private BapBroadcastService mBapBroadcastService;
     private ActiveDeviceManagerService mActiveDeviceManager;
     private Context mContext;
+    BapBroadcastManager mBapBroadcastManager;
     Map<String, MediaDevice> mMediaDevices;
 
     final ArrayList <String> supported_codec = new ArrayList<String>( List.of(
@@ -111,6 +112,8 @@ public class MediaAudio {
 
         mAdapterService = AdapterService.getAdapterService();
         mActiveDeviceManager = ActiveDeviceManagerService.get();
+
+        mBapBroadcastManager = new BapBroadcastManager();
 
         IntentFilter codecFilter = new IntentFilter();
         codecFilter.addAction(ACTION_UPDATE_CODEC_CONFIG);
@@ -316,10 +319,11 @@ public class MediaAudio {
         Log.i(TAG, "getCodecStatus: for device: " + device);
         if(device == null)
             return null;
-        BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
-        if (mBapBroadcastService != null && mBapBroadcastService.isBapBroadcastActive()) {
-            return mBapBroadcastService.getCodecStatus();
+
+        if (mBapBroadcastManager.isBapBroadcastActive()) {
+            return mBapBroadcastManager.getCodecStatus();
         }
+
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());
         Log.i(TAG, "getCodecStatus: for mMediaDevice: " + mMediaDevice);
         if(mMediaDevice == null)
@@ -783,8 +787,7 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
             int profile = mActiveDeviceManager.getActiveProfile(ApmConst.AudioFeatures.MEDIA_AUDIO);
             if(profile == ApmConst.AudioProfiles.BROADCAST_LE) {
                 /*Update Broadcast module here*/
-                BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
-                mBapBroadcastService.setCodecPreference(mCodecConfig, mChannelMode);
+                mBapBroadcastManager.setCodecPreference(mCodecConfig, mChannelMode);
             } else if (profile == ApmConst.AudioProfiles.BAP_MEDIA) {
                 BluetoothDevice device = mActiveDeviceManager.getActiveDevice(ApmConst.AudioFeatures.MEDIA_AUDIO);
                 StreamAudioService service = StreamAudioService.getStreamAudioService();
@@ -872,6 +875,31 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
 
         boolean isValidQosConfig(String mQosConfig) {
             return supported_Qos_config.contains(mQosConfig);
+        }
+    }
+
+    class BapBroadcastManager {
+        void setCodecConfig(String codecConfig, int channelMode) {
+            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            if(mBapBroadcastService != null) {
+                mBapBroadcastService.setCodecPreference(codecConfig, channelMode);
+            }
+        }
+
+        BluetoothCodecStatus getCodecStatus() {
+            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            if(mBapBroadcastService != null) {
+                return mBapBroadcastService.getCodecStatus();
+            }
+            return null;
+        }
+
+        boolean isBapBroadcastActive() {
+            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            if(mBapBroadcastService != null) {
+                return mBapBroadcastService.isBapBroadcastActive();
+            }
+            return false;
         }
     }
 }
