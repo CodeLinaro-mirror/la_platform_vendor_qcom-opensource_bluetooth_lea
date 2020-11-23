@@ -43,7 +43,7 @@ import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
 import com.android.bluetooth.apm.ApmConst;
-import com.android.bluetooth.bms.BapBroadcastService;
+//import com.android.bluetooth.bms.BapBroadcastService;
 import android.content.Context;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
@@ -880,25 +880,25 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
 
     class BapBroadcastManager {
         void setCodecConfig(String codecConfig, int channelMode) {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            /*BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
             if(mBapBroadcastService != null) {
                 mBapBroadcastService.setCodecPreference(codecConfig, channelMode);
-            }
+            }*/
         }
 
         BluetoothCodecStatus getCodecStatus() {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            /*BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
             if(mBapBroadcastService != null) {
                 return mBapBroadcastService.getCodecStatus();
-            }
+            }*/
             return null;
         }
 
         boolean isBapBroadcastActive() {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
+            /*BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
             if(mBapBroadcastService != null) {
                 return mBapBroadcastService.isBapBroadcastActive();
-            }
+            }*/
             return false;
         }
     }
