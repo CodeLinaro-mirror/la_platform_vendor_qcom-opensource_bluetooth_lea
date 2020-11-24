@@ -129,7 +129,7 @@ bool restart_session = false;
 extern int btif_max_av_clients;
 extern const btgatt_interface_t* btif_gatt_get_interface();
 extern int btif_av_get_latest_device_idx_to_start();
-
+extern thread_t* get_worker_thread();
 int total_bises = 0;
 typedef enum {
   iso_unknown = 0,
@@ -498,7 +498,7 @@ void BtifBapBroadcastStateMachine::StateConfigured::OnEnter() {
   btif_bap_bms.SetEnabled(true);
   if (bms_.BIGState() == BIG_TERMINATED) {
 #if AHIM_ENABLED
-    btif_ahim_init_hal(nullptr, BROADCAST);
+    btif_ahim_init_hal(get_worker_thread(), BROADCAST);
     btif_ahim_start_session();
 #else
     btif_a2dp_source_restart_session(RawAddress::kEmpty, mBapBADevice);
@@ -608,7 +608,7 @@ bool BtifBapBroadcastStateMachine::StateConfigured::ProcessEvent(uint32_t event,
        if (restart_session) {
 #if AHIM_ENABLED
          btif_ahim_end_session();
-         btif_ahim_init_hal(nullptr, BROADCAST);
+         btif_ahim_init_hal(get_worker_thread(), BROADCAST);
          btif_ahim_start_session();
 #else
          btif_a2dp_source_restart_session(RawAddress::kEmpty, mBapBADevice);
@@ -700,7 +700,7 @@ bool BtifBapBroadcastStateMachine::StateStreaming::ProcessEvent(uint32_t event,
       } else if (bms_.BIGState() == BIG_RECONFIG) {
 #if AHIM_ENABLED
         btif_ahim_end_session();
-        btif_ahim_init_hal(nullptr, BROADCAST);
+        btif_ahim_init_hal(get_worker_thread(), BROADCAST);
         btif_ahim_start_session();
 #else
         btif_a2dp_source_restart_session(RawAddress::kEmpty, mBapBADevice);
@@ -1090,6 +1090,11 @@ static void btif_bap_process_request(tA2DP_CTRL_CMD cmd) {
     case A2DP_CTRL_CMD_START:
       if (!bluetooth::headset::btif_hf_is_call_vr_idle()) {
         status = A2DP_CTRL_ACK_INCALL_FAILURE;
+        break;
+      }
+      if (btif_bap_bms.FindStreamingBms() != nullptr) {
+        BTIF_TRACE_DEBUG("%s: Broadcast already streaming, crash recover(?)",__func__);
+        status = A2DP_CTRL_ACK_SUCCESS;
         break;
       }
       btif_bap_ba_dispatch_sm_event(BTIF_BAP_BROADCAST_START_STREAM_REQ_EVT, NULL, 0);
