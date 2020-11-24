@@ -157,7 +157,7 @@ public class ActiveDeviceManagerService {
                 sm[mAudioType].sendMessage(Event.REMOVE_DEVICE);
             }
         }
-        return false;
+        return isUIReq;
     }
 
     public boolean setActiveDevice(BluetoothDevice device, int mAudioType, boolean isUIReq) {
@@ -452,6 +452,7 @@ public class ActiveDeviceManagerService {
             @Override
             public void exit() {
                 mPrevState = mIdle;
+                mPrevActiveDevice = null;
             }
 
             @Override
@@ -747,6 +748,7 @@ public class ActiveDeviceManagerService {
             public void exit() {
             //2 update dependent profiles
                 mPrevState = mActive;
+                mPrevActiveDevice = Current.Device;
                 VolumeManager mVolumeManager = VolumeManager.get();
                 mVolumeManager.saveVolume(mAudioType);
             }
@@ -810,6 +812,7 @@ public class ActiveDeviceManagerService {
             @Override
             public void exit() {
                 mPrevState = mBroadcasting;
+                mPrevActiveDevice = Current.Device;
             }
 
             @Override
@@ -851,7 +854,14 @@ public class ActiveDeviceManagerService {
 
         void sendActiveDeviceMediaUpdate(DeviceProfileCombo Current) {
             if(Current.Profile == ApmConst.AudioProfiles.HAP_BREDR) {
-                /*Handled from HAP Service*/
+                if(mPrevActiveDevice != null) {
+                    broadcastActiveDeviceChange (null, AudioType.MEDIA );
+                    ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+                    mDeviceManager.onActiveDeviceChange(null, ApmConst.AudioFeatures.MEDIA_AUDIO);
+                    mAudioManager.handleBluetoothA2dpActiveDeviceChange(
+                                mPrevActiveDevice, BluetoothProfile.STATE_DISCONNECTED,
+                                BluetoothProfile.A2DP, true, -1);
+                }
                 return;
             }
             apmNative.activeDeviceUpdate(Current.Device, Current.Profile, AudioType.MEDIA);
@@ -878,6 +888,11 @@ public class ActiveDeviceManagerService {
 
         void sendActiveDeviceVoiceUpdate(DeviceProfileCombo Current) {
             if(Current.Profile == ApmConst.AudioProfiles.HAP_BREDR) {
+                if(mPrevActiveDevice != null) {
+                    broadcastActiveDeviceChange (null, AudioType.VOICE);
+                    ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+                    mDeviceManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.CALL_AUDIO);
+                }
                 return;
             }
             broadcastActiveDeviceChange (Current.absoluteDevice, AudioType.VOICE);
