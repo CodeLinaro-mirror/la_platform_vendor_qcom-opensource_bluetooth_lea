@@ -378,6 +378,8 @@ final class BassClientStateMachine extends StateMachine {
             if (mAutoTriggerred == false) {
                 mService.sendBroadcastSourceSelectedCallback(device, base_.getBroadcastChannels(),
                           BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED);
+                BluetoothDevice srcDevice = mService.getDeviceForSyncHandle(syncHandle);
+                cancelActiveSync(srcDevice);
             } else {
                 mAutoTriggerred = false;
             }
@@ -386,6 +388,7 @@ final class BassClientStateMachine extends StateMachine {
 
     void parseScanRecord(int syncHandle, ScanRecord record) {
         log("parseScanRecord" + record);
+        BluetoothDevice srcDevice = mService.getDeviceForSyncHandle(syncHandle);
         Map<ParcelUuid, byte[]> bmsAdvDataMap = record.getServiceData();
         if (bmsAdvDataMap != null) {
             for (Map.Entry<ParcelUuid,byte[]> entry : bmsAdvDataMap.entrySet()) {
@@ -397,6 +400,7 @@ final class BassClientStateMachine extends StateMachine {
            if (mAutoTriggerred == false) {
                mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                   BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED);
+               cancelActiveSync(srcDevice);
            } else {
                mAutoTriggerred = false;
            }
@@ -412,6 +416,7 @@ final class BassClientStateMachine extends StateMachine {
             if (mAutoTriggerred == false) {
                 mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                   BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED);
+                cancelActiveSync(srcDevice);
             } else {
                 mAutoTriggerred = false;
             }
@@ -454,6 +459,8 @@ final class BassClientStateMachine extends StateMachine {
             mPASyncRetryCounter = 1;
             //Cache Scan res for Retrys
             mScanRes = scanRes;
+
+            cancelActiveSync(null);
             mService.getBassUtils().leScanControl(true);
             try {
                mPeriodicAdvManager.registerSync(scanRes, 0,
@@ -491,6 +498,12 @@ final class BassClientStateMachine extends StateMachine {
                 colocatedAddress = mBapBAService.BapBroadcastGetAdvAddress();
                 colocatedAddressType = mBapBAService.BapBroadcastGetAdvAddrType();
             }
+            if (colocatedAddress == null) {
+                log("colocatedAddress is null");
+                mService.sendBroadcastSourceSelectedCallback(mDevice, null,
+                    BleBroadcastAudioScanAssistCallback.BASS_STATUS_COLOCATED_SRC_UNAVAILABLE);
+                return false;
+            }
             BluetoothDevice colocatedSrcDevice =
                                 BluetoothAdapter.getDefaultAdapter().getRemoteDevice(colocatedAddress);
             log("caching local Broacast details: " + colocatedSrcDevice);
@@ -511,11 +524,19 @@ final class BassClientStateMachine extends StateMachine {
         return true;
     }
 
-    private void cancelActiveSync() {
+    private void cancelActiveSync(BluetoothDevice sourceDev) {
         log("cancelActiveSync");
-        BluetoothDevice activeSyncedSrc = mService.getActiveSyncedSource();
-        if (activeSyncedSrc != null) {
-            removeMessages(PSYNC_ACTIVE_TIMEOUT_MS);
+        boolean isCancelSyncNeeded = false;
+        BluetoothDevice activeSyncedSrc = mService.getActiveSyncedSource(mDevice);
+        if (activeSyncedSrc != null ) {
+            if (sourceDev == null) {
+                isCancelSyncNeeded = true;
+            } else if(activeSyncedSrc.equals(sourceDev)) {
+                isCancelSyncNeeded = true;
+            }
+        }
+        if (isCancelSyncNeeded) {
+            removeMessages(PSYNC_ACTIVE_TIMEOUT);
             try {
                 log("calling unregisterSync");
                 mPeriodicAdvManager.unregisterSync(mPeriodicAdvCallback);
@@ -524,7 +545,7 @@ final class BassClientStateMachine extends StateMachine {
                 //ignore
             }
             mService.clearPAResults(activeSyncedSrc);
-            mService.setActiveSyncedSource(null);
+            mService.setActiveSyncedSource(mDevice, null);
             //trigger scan stop here
             //mService.stopScanOffloadInternal(mDevice, false);
         }
@@ -550,7 +571,7 @@ final class BassClientStateMachine extends StateMachine {
                          BCService.INVALID_ADV_ADDRESS_TYPE,
                          syncHandle, advertisingSid);
                     sendMessageDelayed(PSYNC_ACTIVE_TIMEOUT, PSYNC_ACTIVE_TIMEOUT_MS);
-                    mService.setActiveSyncedSource(device);
+                    mService.setActiveSyncedSource(mDevice, device);
                 } else {
                     log("failed to sync to PA" + mPASyncRetryCounter);
                        mScanRes = null;
@@ -573,6 +594,8 @@ final class BassClientStateMachine extends StateMachine {
            @Override
            public void onSyncLost(int syncHandle) {
                log( "OnSyncLost" + syncHandle);
+               BluetoothDevice srcDevice = mService.getDeviceForSyncHandle(syncHandle);
+               cancelActiveSync(srcDevice);
            }
 
            public void onSyncTransfered(BluetoothDevice device, int status) {
@@ -632,12 +655,11 @@ final class BassClientStateMachine extends StateMachine {
             }
        }
         else if (srcInfo.getAudioSyncState() == BleBroadcastSourceInfo.BROADCAST_ASSIST_AUDIO_SYNC_STATE_SYNCHRONIZED ||
-            srcInfo.getAudioSyncState() == BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_NO_PAST) {
-           log("cancel Sync");
+            srcInfo.getMetadataSyncState() == BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_NO_PAST) {
            //Cancel the existing sync and Invalidate the sync handle
            if (isAddedBroadcastSourceIsLocal(srcInfo.getSourceDevice()) == false) {
                log("Unregister sync as It is non colocated");
-               cancelActiveSync();
+               cancelActiveSync(srcInfo.getSourceDevice());
            } else {
                mService.clearPAResults(srcInfo.getSourceDevice());
                //trigger scan stop here
@@ -821,8 +843,10 @@ final class BassClientStateMachine extends StateMachine {
                 checkAndUpdateBroadcastCode(srcInfo);
                 processPASyncState(srcInfo);
             } else {
-                   if (isEmptyEntry) {
-                    log("sourceInfo removal");
+                if (isEmptyEntry) {
+                    BluetoothDevice removedDevice = oldSourceInfo.getSourceDevice();
+                    log("sourceInfo removal" + removedDevice);
+                    cancelActiveSync(removedDevice);
                     sendPendingCallbacks(REMOVE_BCAST_SOURCE,
                           srcInfo.getSourceId(), BluetoothGatt.GATT_SUCCESS);
                 } else {
@@ -1124,7 +1148,7 @@ final class BassClientStateMachine extends StateMachine {
                     }
                     break;
                 case PSYNC_ACTIVE_TIMEOUT:
-                    cancelActiveSync();
+                    cancelActiveSync(null);
                     break;
                 default:
                     log("DISCONNECTED: not handled message:" + message.what);
@@ -1285,6 +1309,7 @@ final class BassClientStateMachine extends StateMachine {
         byte[] res;
         byte metaDataLength = srcInfo.getMetadataLength();
         BluetoothDevice broadcastSource = null;
+        String localBcastAddr = null;
         BCService.PAResults paRes = null;
         log("Get PAresults for :" + srcInfo.getSourceDevice());
         broadcastSource = srcInfo.getSourceDevice();
@@ -1293,9 +1318,19 @@ final class BassClientStateMachine extends StateMachine {
         if (mPublicAddrForcSrc == false) {
             if (isLocalBroadcastSource(broadcastSource)){
                 //update broadcastSource if it is colocated
-                broadcastSource =
-                   BluetoothAdapter.getDefaultAdapter().getRemoteDevice(mBapBAService.BapBroadcastGetAdvAddress());
-                log("convertSourceInfoToAddSourceByteArray: colocated case: " + broadcastSource);
+                if (mBapBAService != null) {
+                    localBcastAddr = mBapBAService.BapBroadcastGetAdvAddress();
+                }
+                if (localBcastAddr == null) {
+                    Log.w(TAG, "convertSourceInfoToAddSourceByteArray: localBCast not avaiable");
+                    sendPendingCallbacks(ADD_BCAST_SOURCE,INVALID_SRC_ID,
+                       BleBroadcastAudioScanAssistCallback.BASS_STATUS_SOURCE_UNAVAILABLE);
+                    return null;
+                } else {
+                   broadcastSource =
+                       BluetoothAdapter.getDefaultAdapter().getRemoteDevice(localBcastAddr);
+                       log("convertSourceInfoToAddSourceByteArray: colocated case: " + broadcastSource);
+                }
             }
         }
         //_BMS*/
@@ -1544,7 +1579,7 @@ final class BassClientStateMachine extends StateMachine {
                         Log.w(TAG, "device is already connected to Bass" + mDevice);
                     } else {
                         Log.w(TAG, "unexpected disconnected from " + mDevice);
-                        cancelActiveSync();
+                        cancelActiveSync(null);
                         ///*_CSIP
                         //Trigger the CSip disconnection, dont worry about pass/failure
                         if (mCsipConnected) {
@@ -1685,7 +1720,7 @@ final class BassClientStateMachine extends StateMachine {
                     }
                     break;
                 case PSYNC_ACTIVE_TIMEOUT:
-                    cancelActiveSync();
+                    cancelActiveSync(null);
                     break;
                 default:
                     log("CONNECTED: not handled message:" + message.what);
@@ -1709,6 +1744,7 @@ final class BassClientStateMachine extends StateMachine {
                         log("notify the app only if start Scan offload fails");
                         //shouldnt happen in general
                         mService.sendBroadcastSourceSelectedCallback(mDevice, null, status);
+                        cancelActiveSync(null);
                     } else {
                         mAutoTriggerred = false;
                     }
@@ -1717,6 +1753,7 @@ final class BassClientStateMachine extends StateMachine {
             case ADD_BCAST_SOURCE:
                 if (status != 0) {
                     sourceId = INVALID_SRC_ID;
+                    cancelActiveSync(null);
                 }
                 mService.sendAddBroadcastSourceCallback(mDevice, sourceId, status);
                 break;
@@ -1864,6 +1901,7 @@ final class BassClientStateMachine extends StateMachine {
                          transitionTo(mConnected);
                      } else {
                          Log.w(TAG, "disconnection successfull to " + mDevice);
+                         cancelActiveSync(null);
                          transitionTo(mDisconnected);
                          ///*_CSIP
                          //Trigger the CSip disconnection, dont worry about pass/failure

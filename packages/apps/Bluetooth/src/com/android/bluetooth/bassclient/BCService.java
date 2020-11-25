@@ -113,7 +113,7 @@ public class BCService extends ProfileService {
     public static final int INVALID_SYNC_HANDLE = -1;
     public static final int INVALID_ADV_SID = -1;
     public static final int INVALID_ADV_ADDRESS_TYPE = -1;
-    private BluetoothDevice mActiveSyncedSource = null;
+    private Map<BluetoothDevice, BluetoothDevice> mActiveSourceMap;
 
     //*_CSIP
     //CSET interfaces
@@ -260,12 +260,19 @@ public class BCService extends ProfileService {
 
     }
 
-    public void setActiveSyncedSource(BluetoothDevice device) {
-        mActiveSyncedSource = device;
+    public void setActiveSyncedSource(BluetoothDevice scanDelegator, BluetoothDevice sourceDevice) {
+        log("setActiveSyncedSource: scanDelegator" + scanDelegator + ":: sourceDevice:" + sourceDevice);
+        if (sourceDevice == null) {
+            mActiveSourceMap.remove(scanDelegator);
+        } else {
+            mActiveSourceMap.put(scanDelegator, sourceDevice);
+        }
     }
 
-    public BluetoothDevice getActiveSyncedSource() {
-        return mActiveSyncedSource;
+    public BluetoothDevice getActiveSyncedSource(BluetoothDevice scanDelegator) {
+        BluetoothDevice currentSource =  mActiveSourceMap.get(scanDelegator);
+        log("getActiveSyncedSource: scanDelegator" + scanDelegator + "returning " + currentSource);
+        return currentSource;
     }
 
      @Override
@@ -337,6 +344,7 @@ public class BCService extends ProfileService {
          mSyncHandleMap = new HashMap<BluetoothDevice, Integer>();
          mPAResultsMap = new HashMap<BluetoothDevice, PAResults>();
          mSyncHandleVsBaseInfo = new HashMap<Integer, BaseData>();
+         mActiveSourceMap = new HashMap<BluetoothDevice, BluetoothDevice>();
 
          //*_CSIP
          //CSET initialization
@@ -394,6 +402,11 @@ public class BCService extends ProfileService {
         if (mSyncHandleMap != null) {
             mSyncHandleMap.clear();
             mSyncHandleMap = null;
+        }
+
+        if (mActiveSourceMap != null) {
+            mActiveSourceMap.clear();
+            mActiveSourceMap = null;
         }
         //*_CSIP
         if (mSetCoordinator != null && mCsipAppId != -1) {
@@ -791,6 +804,29 @@ public class BCService extends ProfileService {
             Log.e(TAG, "selectBroadcastSource: null Scan results");
             return false;
         }
+        List<BluetoothDevice> listOfDevices = new ArrayList<BluetoothDevice>();
+        listOfDevices.add(device);
+        if (isRoomForBroadcastSourceAddition(listOfDevices) == false) {
+            sendBroadcastSourceSelectedCallback(device, null,
+                BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT);
+            return false;
+        }
+        //dummy BleSourceInfo from scanRes
+        BleBroadcastSourceInfo scanResSI = new BleBroadcastSourceInfo (scanRes.getDevice(),
+                                                            BassClientStateMachine.INVALID_SRC_ID,
+                                                            (byte)scanRes.getAdvertisingSid(),
+                                                            scanRes.getAddressType(),
+                                                            BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_INVALID,
+                                                            BleBroadcastSourceInfo.BROADCAST_ASSIST_AUDIO_SYNC_STATE_NOT_SYNCHRONIZED,
+                                                            null,
+                                                            BleBroadcastSourceInfo.BROADCAST_ASSIST_ENC_STATE_INVALID,
+                                                            (byte)0,
+                                                            null);
+        if (isValidBroadcastSourceAddition(listOfDevices, scanResSI) == false) {
+            sendBroadcastSourceSelectedCallback(device,
+                null, BleBroadcastAudioScanAssistCallback.BASS_STATUS_DUPLICATE_ADDITION);
+            return false;
+        }
         synchronized (mStateMachines) {
             BassClientStateMachine sm = getOrCreateStateMachine(device);
             if (sm == null) {
@@ -879,8 +915,12 @@ public class BCService extends ProfileService {
         for (BluetoothDevice dev : devices) {
             List<BleBroadcastSourceInfo> currentSourceInfos =
                 getAllBroadcastSourceInformation(dev);
+            if (currentSourceInfos == null) {
+                log("currentSourceInfos is null for " + dev);
+                continue;
+            }
             for (int i=0; i<currentSourceInfos.size(); i++) {
-                if (srcInfo.equals(currentSourceInfos.get(i))) {
+                if (srcInfo.matches(currentSourceInfos.get(i))) {
                    ret = false;
                    Log.e(TAG, "isValidBroadcastSourceAddition: fails for: " + dev + "&srcInfo" + srcInfo);
                    break;

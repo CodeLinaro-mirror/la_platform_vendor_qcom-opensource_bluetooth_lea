@@ -331,16 +331,19 @@ public final class BleBroadcastSourceInfo implements Parcelable {
        mSourceAddressType = addressType;
        mSourceDevice = audioSource;
        mSourceAdvSid = advSid;
-
-       for (int i=0; i<selectedBISIndicies.size(); i++) {
+       if (selectedBISIndicies == null) {
+           mAudioBisIndex = BIS_NO_PREF;
+       } else {
+           for (int i=0; i<selectedBISIndicies.size(); i++) {
              if (selectedBISIndicies.get(i).getStatus() == true) {
                  mAudioBisIndex = mAudioBisIndex | (1<<selectedBISIndicies.get(i).getIndex());
                  BASS_Debug(TAG, "index" + selectedBISIndicies.get(i).getIndex() + "is set");
              }
+         }
        }
        BASS_Debug(TAG, "mAudioBisIndex" + mAudioBisIndex);
        mMetadataLength = metadataLength;
-       if (mMetadataLength != 0) {
+       if (mMetadataLength != 0 && metadata != null) {
            mMetadata = new byte[mMetadataLength];
            System.arraycopy(metadata, 0, mMetadata, 0, metadata.length);
        }
@@ -400,15 +403,19 @@ public final class BleBroadcastSourceInfo implements Parcelable {
        mSourceAddressType = addressType;
        mSourceDevice = audioSource;
        mSourceAdvSid = advSid;
-       for (int i=0; i<selectedBISIndicies.size(); i++) {
-           if (selectedBISIndicies.get(i).getStatus() == true) {
+       if (selectedBISIndicies == null) {
+           mAudioBisIndex = BIS_NO_PREF;
+       } else {
+           for (int i=0; i<selectedBISIndicies.size(); i++) {
+               if (selectedBISIndicies.get(i).getStatus() == true) {
                    mAudioBisIndex = mAudioBisIndex | (1<<selectedBISIndicies.get(i).getIndex());
                    BASS_Debug(TAG, "index" + selectedBISIndicies.get(i).getIndex() + "is set");
+               }
            }
        }
        BASS_Debug(TAG, "mAudioBisIndex" + mAudioBisIndex);
        mMetadataLength = metadataLength;
-       if (mMetadataLength != 0) {
+       if (mMetadataLength != 0 && metadata != null) {
            mMetadata = new byte[mMetadataLength];
            System.arraycopy(metadata, 0, mMetadata, 0, metadata.length);
        }
@@ -460,15 +467,19 @@ public final class BleBroadcastSourceInfo implements Parcelable {
        mSourceAddressType = addressType;
        mSourceDevice = device;
        mSourceAdvSid = advSid;
-       for (int i=0; i<selectedBISIndicies.size(); i++) {
-           if (selectedBISIndicies.get(i).getStatus() == true) {
-               mAudioBisIndex = mAudioBisIndex | (1<<selectedBISIndicies.get(i).getIndex());
-               BASS_Debug(TAG, "index" + selectedBISIndicies.get(i).getIndex() + "is set");
+       if (selectedBISIndicies == null) {
+           mAudioBisIndex = BIS_NO_PREF;
+       } else {
+           for (int i=0; i<selectedBISIndicies.size(); i++) {
+               if (selectedBISIndicies.get(i).getStatus() == true) {
+                   mAudioBisIndex = mAudioBisIndex | (1<<selectedBISIndicies.get(i).getIndex());
+                   BASS_Debug(TAG, "index" + selectedBISIndicies.get(i).getIndex() + "is set");
+               }
            }
        }
        BASS_Debug(TAG, "mAudioBisIndex" + mAudioBisIndex);
        mMetadataLength = metadataLength;
-       if (mMetadataLength != 0) {
+       if (mMetadataLength != 0 && metadata != null) {
            mMetadata = new byte[mMetadataLength];
            System.arraycopy(metadata, 0, mMetadata, 0, metadata.length);
        }
@@ -496,7 +507,7 @@ public final class BleBroadcastSourceInfo implements Parcelable {
            mAudioBisIndex = audioBisIndex;
            BASS_Debug(TAG, "mAudioBisIndex" + mAudioBisIndex);
            mMetadataLength = metadataLength;
-           if (mMetadataLength != 0) {
+           if (mMetadataLength != 0 && metadata != null) {
                mMetadata = new byte[mMetadataLength];
                System.arraycopy(metadata, 0, mMetadata, 0, metadata.length);
            }
