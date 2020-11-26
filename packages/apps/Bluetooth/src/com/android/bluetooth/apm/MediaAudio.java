@@ -657,7 +657,8 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
     }
 
     private void broadcastConnStateChange(BluetoothDevice device, int prevState, int newState) {
-        A2dpService mA2dpService = A2dpService.getA2dpService();
+      A2dpService mA2dpService = A2dpService.getA2dpService();
+      if (mA2dpService != null) {
         Intent intent = new Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED);
         intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, prevState);
         intent.putExtra(BluetoothProfile.EXTRA_STATE, newState);
@@ -665,26 +666,31 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                         | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
         mA2dpService.sendBroadcast(intent, ProfileService.BLUETOOTH_PERM);
+      }
     }
 
     private void broadcastStreamState(BluetoothDevice device, int prevStatus, int streamStatus) {
-        A2dpService mA2dpService = A2dpService.getA2dpService();
+      A2dpService mA2dpService = A2dpService.getA2dpService();
+      if (mA2dpService != null) {
         Intent intent = new Intent(BluetoothA2dp.ACTION_PLAYING_STATE_CHANGED);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device);
         intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, prevStatus);
         intent.putExtra(BluetoothProfile.EXTRA_STATE, streamStatus);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT);
         mA2dpService.sendBroadcast(intent, A2dpService.BLUETOOTH_PERM);
+      }
     }
 
     private void broadcastCodecStatus (BluetoothDevice device, BluetoothCodecStatus mCodecStatus) {
-        A2dpService mA2dpService = A2dpService.getA2dpService();
+      A2dpService mA2dpService = A2dpService.getA2dpService();
+      if (mA2dpService != null) {
         Intent intent = new Intent(BluetoothA2dp.ACTION_CODEC_CONFIG_CHANGED);
         intent.putExtra(BluetoothCodecStatus.EXTRA_CODEC_STATUS, mCodecStatus);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                         | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
         mA2dpService.sendBroadcast(intent, A2dpService.BLUETOOTH_PERM);
+      }
     }
 
     public boolean isValidCodec (String mCodec) {
