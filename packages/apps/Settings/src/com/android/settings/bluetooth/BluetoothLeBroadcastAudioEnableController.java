@@ -34,6 +34,8 @@ import android.bluetooth.BluetoothBapBroadcast;
 import android.content.Context;
 import android.util.Log;
 import android.os.SystemProperties;
+import android.os.Handler;
+import android.os.Message;
 
 import androidx.preference.PreferenceScreen;
 import androidx.preference.SwitchPreference;
@@ -49,8 +51,6 @@ import com.android.settingslib.core.lifecycle.events.OnPause;
 import com.android.settingslib.core.lifecycle.events.OnResume;
 import com.android.settingslib.core.lifecycle.events.OnDestroy;
 import com.android.settings.connecteddevice.BluetoothDashboardFragment;
-import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import com.android.settingslib.bluetooth.LocalBluetoothManager;
 
 public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceController
@@ -64,7 +64,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     private boolean mState = false;
     private boolean reset_pending = false;
     private Context mContext;
-    private BapBroadcastProfile mBapBroadcastProfile;
+    private BapBroadcastProfile mBapBroadcastProfile = null;
     private boolean isBluetoothLeBroadcastAudioSupported = false;
     private boolean mCallbacksRegistered = false;
     private LocalBluetoothManager mManager = null;
@@ -79,8 +79,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
         isBluetoothLeBroadcastAudioSupported = SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false);
         if(isBluetoothLeBroadcastAudioSupported){
            mManager = Utils.getLocalBtManager(context);
-           LocalBluetoothProfileManager profileManager = mManager.getProfileManager();
-           mBapBroadcastProfile = profileManager.getBapBroadcastProfile();
+           mBapBroadcastProfile = mManager.getProfileManager().getBapBroadcastProfile();
            if (!mCallbacksRegistered) {
                Log.d(TAG, "Registering EventManager callbacks");
                mCallbacksRegistered = true;
@@ -88,27 +87,6 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
            }
         }
         Log.d(TAG, "Init done");
-    }
-
-    public static String convertBytesToString(byte[] pin) {
-        if (pin.length != 16) {
-           Log.e (TAG, "Not 16 bytes ++++++++++++");
-           return "";
-        }
-        byte[] temp = new byte[16];
-        int i = 0, j = 0;
-        // Reverse the pin and discard the padding
-        for (i = 0; i < 16; i++) {
-            if (pin[15-i] == 0) break;
-            temp[j++] = pin[15-i];
-        }
-        String str;
-        if (j == 0)
-           str = new String(""); // unencrypted
-        else
-           str = new String(Arrays.copyOfRange(temp,0,j), StandardCharsets.UTF_8);
-        Log.d(TAG, "Pin: " + str);
-        return str;
     }
 
     private void updateState(boolean newState) {
@@ -130,20 +108,39 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
         }
     }
 
-    @Override
-    public void onBluetoothStateChanged(int newBtState) {
-        Log.d(TAG, "onBluetoothStateChanged" + Integer.toString(newBtState));
-
-        switch (newBtState) {
+    private final Handler mHandler = new Handler() {
+        @Override
+        public void handleMessage(Message msg) {
+            Log.d(TAG, "BT state, msg = " + Integer.toString(msg.what));
+            switch (msg.what) {
             case BluetoothAdapter.STATE_ON:
                 if (mPreference != null) mPreference.setEnabled(true);
+                mBapBroadcastProfile = mManager.getProfileManager().getBapBroadcastProfile();
                 break;
             case BluetoothAdapter.STATE_TURNING_ON:
             case BluetoothAdapter.STATE_OFF:
             case BluetoothAdapter.STATE_TURNING_OFF:
                 reset_pending = false;
                 onStateChanged(false);
+                mBapBroadcastProfile = null;
                 if (mPreference != null) mPreference.setEnabled(false);
+                break;
+            }
+        }
+    };
+
+    @Override
+    public void onBluetoothStateChanged(int newBtState) {
+        Log.d(TAG, "onBluetoothStateChanged" + Integer.toString(newBtState));
+
+        switch (newBtState) {
+            case BluetoothAdapter.STATE_ON:
+                mHandler.sendMessageDelayed(mHandler.obtainMessage(newBtState), 200);
+                break;
+            case BluetoothAdapter.STATE_TURNING_ON:
+            case BluetoothAdapter.STATE_OFF:
+            case BluetoothAdapter.STATE_TURNING_OFF:
+                mHandler.sendMessage(mHandler.obtainMessage(newBtState));
                 break;
         }
     }

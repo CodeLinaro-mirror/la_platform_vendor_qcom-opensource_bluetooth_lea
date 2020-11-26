@@ -31,6 +31,8 @@
 package com.android.settings.bluetooth;
 
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import android.app.settings.SettingsEnums;
 import android.bluetooth.BluetoothBapBroadcast;
@@ -67,11 +69,8 @@ import com.android.settingslib.bluetooth.LocalBluetoothManager;
 import com.android.settings.R;
 import com.android.settings.core.instrumentation.InstrumentedDialogFragment;
 
-import com.android.settings.bluetooth.BluetoothLeBroadcastAudioEnableController;
-
-
 /**
- * Controller that shows received files
+ * Controller that shows Pin for BLE Broadcast Audio
  */
 public class BluetoothLeBroadcastAudioPinController extends BasePreferenceController
     implements OnDestroy, BluetoothCallback {
@@ -180,6 +179,27 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
         }
     }
 
+    private String convertBytesToString(byte[] pin) {
+        if (pin.length != 16) {
+           Log.e (TAG, "Not 16 bytes ++++++++++++");
+           return "";
+        }
+        byte[] temp = new byte[16];
+        int i = 0, j = 0;
+        // Reverse the pin and discard the padding
+        for (i = 0; i < 16; i++) {
+            if (pin[15-i] == 0) break;
+            temp[j++] = pin[15-i];
+        }
+        String str;
+        if (j == 0)
+           str = new String(""); // unencrypted
+        else
+           str = new String(Arrays.copyOfRange(temp,0,j), StandardCharsets.UTF_8);
+        Log.d(TAG, "Pin: " + str);
+        return str;
+    }
+
     @Override
     public void onBapBroadcastKeyGenerated() {
         Log.d(TAG, "onBapBroadcastKeyGenerated");
@@ -197,7 +217,7 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
               for(int i = 0; i<key.length; i++) {
                   Log.d(TAG, "pin(" + Integer.toString(i) + "): " + String.format("%02X", key[i]));
               }
-              keyStr = BluetoothLeBroadcastAudioEnableController.convertBytesToString(key);
+              keyStr = convertBytesToString(key);
           }
           if (keyStr.equals("")) summary = "No Broadcast code";
           mPreference.setSummary(summary + keyStr);
