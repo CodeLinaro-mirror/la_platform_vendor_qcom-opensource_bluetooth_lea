@@ -337,6 +337,7 @@ final class CapStateMachine extends StateMachine {
 
                 case GATT_CONNECTION_TIMEOUT: {
                     Log.d(TAG, "GATT connection Timeout");
+                    break;
                 }
 
                 case CSIP_CONNECTION_STATE_CHANGED:
@@ -517,6 +518,7 @@ final class CapStateMachine extends StateMachine {
                 case GATT_CONNECTION_TIMEOUT: {
                     Log.d(TAG, "GATT connection Timeout");
                     transitionTo(mDisconnected);
+                    break;
                 }
 
                 case CSIP_CONNECTION_STATE_CHANGED: { 

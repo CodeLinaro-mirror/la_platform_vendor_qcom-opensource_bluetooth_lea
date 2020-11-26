@@ -1529,7 +1529,8 @@ bool btif_peer_device_is_streaming(int Id) {
     if ((cset_info.set_members).size() > 0) {
       for (itr =(cset_info.set_members).begin(); itr != (cset_info.set_members).end(); itr++) {
         BtifCapPeer* peer = btif_cap_initiator.FindPeer(*itr);
-        if (peer != nullptr && peer->IsStreaming()) {
+        if (peer != nullptr && peer->IsStreaming() &&
+            !peer->CheckFlags(BtifCapPeer::kFlagPendingLocalSuspend)) {
           BTIF_TRACE_DEBUG("%s: peer is streaming %s ", __func__, peer->PeerAddress().ToString().c_str());
           is_streaming = true;
           break;

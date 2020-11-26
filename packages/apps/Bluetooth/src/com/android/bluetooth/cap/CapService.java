@@ -1211,7 +1211,8 @@ public class CapService extends ProfileService {
 
         void unregisterCsip() {
             //CsipService mCsipService = CsipService.getCsipService();
-            //mCsipService.unregisterCsipModule(mCsipAppid);
+            //if (mCsipService != null)
+            //    mCsipService.unregisterCsipModule(mCsipAppid);
         }
 
         void connectCsip(BluetoothDevice device) {
