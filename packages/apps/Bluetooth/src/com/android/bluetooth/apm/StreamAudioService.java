@@ -36,6 +36,7 @@ import android.bluetooth.BluetoothCodecConfig;
 import android.bluetooth.BluetoothCodecStatus;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.IBluetoothVcp;
 
 import android.os.Binder;
 import android.os.HandlerThread;
@@ -51,7 +52,7 @@ import com.android.bluetooth.cap.CapService;
 public class StreamAudioService extends ProfileService {
     private static final boolean DBG = true;
     private static final String TAG = "APM: StreamAudioService:";
-    public static final int LE_AUDIO_UNICAST = 24;
+    public static final int LE_AUDIO_UNICAST = 25;
 
     private static StreamAudioService sStreamAudioService;
     private ActiveDeviceManagerService mActiveDeviceManager;
@@ -95,6 +96,7 @@ public class StreamAudioService extends ProfileService {
             return true;
         }
 
+        mVolumeManager.cleanup();
         setStreamAudioService(null);
 
         DeviceProfileMap dMap = DeviceProfileMap.getDeviceProfileMapInstance();
@@ -154,18 +156,88 @@ public class StreamAudioService extends ProfileService {
         mMediaAudio.onCodecConfigChange(device, codecStatus, ApmConst.AudioProfiles.BAP_MEDIA);
     }
 
+    public int getVcpConnState(BluetoothDevice device) {
+        return mVolumeManager.getConnectionState(device);
+    }
+
+    public int getConnectionMode(BluetoothDevice device) {
+        return mVolumeManager.getConnectionMode(device);
+    }
+
+    public void setAbsoluteVolume(BluetoothDevice device, int volume) {
+        mVolumeManager.updateBroadcastVolume(device, volume);
+    }
+
+    public int getAbsoluteVolume(BluetoothDevice device) {
+        return mVolumeManager.getBassVolume(device);
+    }
+
+    public void setMute(BluetoothDevice device, boolean muteStatus) {
+        mVolumeManager.setMute(device, muteStatus);
+    }
+
+    public boolean isMute(BluetoothDevice device) {
+        return mVolumeManager.getMuteStatus(device);
+    }
+
     @Override
     protected IProfileServiceBinder initBinder() {
         return new LeAudioUnicastBinder(this);
     }
 
-    private static class LeAudioUnicastBinder extends Binder implements IProfileServiceBinder {
+    private static class LeAudioUnicastBinder extends IBluetoothVcp.Stub implements IProfileServiceBinder {
 
+        StreamAudioService mService;
         LeAudioUnicastBinder(StreamAudioService service) {
+            mService = service;
         }
 
         @Override
         public void cleanup() {
+        }
+
+        @Override
+        public int getConnectionState(BluetoothDevice device) {
+            if(mService == null)
+                return BluetoothProfile.STATE_DISCONNECTED;
+            return mService.getVcpConnState(device);
+        }
+
+        @Override
+        public int getConnectionMode(BluetoothDevice device) {
+            if(mService != null) {
+                return mService.getConnectionMode(device);
+            }
+            return 0;
+        }
+
+        @Override
+        public void setAbsoluteVolume(BluetoothDevice device, int volume) {
+            if(mService != null) {
+                mService.setAbsoluteVolume(device, volume);
+            }
+        }
+
+        @Override
+        public int getAbsoluteVolume(BluetoothDevice device) {
+            if(mService == null)
+                return 7;
+            return mService.getAbsoluteVolume(device);
+        }
+
+        @Override
+        public void setMute (BluetoothDevice device, boolean enableMute) {
+            if(mService != null) {
+                mService.setMute(device, enableMute);
+            }
+        }
+
+        @Override
+        public boolean isMute(BluetoothDevice device) {
+            if(mService != null) {
+                return mService.isMute(device);
+            }
+            return false;
         }
     }
 
