@@ -1088,7 +1088,7 @@ final class BassClientStateMachine extends StateMachine {
                     Log.w(TAG, "connection state changed:" + state);
                     if (state == BluetoothProfile.STATE_CONNECTED) {
                         log("remote/wl connection, ensure csip is up as well");
-                        if (mNoCSIPReconn && mService != null &&
+                        if (mNoCSIPReconn == false && mService != null &&
                            mService.isLockSupportAvailable(mDevice)) {
                             /////*_CSIP
                             mCsipConnected = false;
