@@ -221,7 +221,7 @@ public class DeviceProfileMap {
         if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.AVRCP_CONTROLLER)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.AVRCP);
         }
-        /*if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.TMAS_UMR)) {
+        if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.TMAS_UMR)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.TMAP_MEDIA);
         }
         if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.TMAS_CT)) {
@@ -232,7 +232,7 @@ public class DeviceProfileMap {
         }
         if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.PACS_CT)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.BAP_CALL);
-        }*/
+        }
     }
 
     private void updateSupportedProfileMap(BluetoothDevice device, int mProfile) {

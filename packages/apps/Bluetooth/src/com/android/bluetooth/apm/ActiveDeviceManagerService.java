@@ -60,7 +60,7 @@ import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.hearingaid.HearingAidService;
 import com.android.bluetooth.hfp.HeadsetService;
-//import com.android.bluetooth.bms.BapBroadcastService;
+import com.android.bluetooth.bms.BapBroadcastService;
 import android.content.Intent;
 import android.os.Looper;
 import android.os.Message;
@@ -406,10 +406,9 @@ public class ActiveDeviceManagerService {
                     break;
                 case ApmConst.AudioProfiles.BROADCAST_LE:
                     //ret = SHO_SUCCESS;//broadcastService.setActiveDevice();
-                    /*BapBroadcastService bapBroadcastService = BapBroadcastService.getBapBroadcastService();
+                    BapBroadcastService bapBroadcastService = BapBroadcastService.getBapBroadcastService();
                     if (bapBroadcastService != null)
-                        ret = bapBroadcastService.setActiveDevice(device);*/
-
+                        ret = bapBroadcastService.setActiveDevice(device);
                     break;
                 case ApmConst.AudioProfiles.HAP_BREDR:
                     HearingAidService hearingAidService = HearingAidService.getHearingAidService();

@@ -32,6 +32,7 @@ cc_defaults {
     shared_libs: [
         "libcutils",
         "vendor.qti.hardware.bluetooth_audio@2.0",
+        "vendor.qti.hardware.bluetooth_audio@2.1",
         "libcrypto",
         "libxml2",
     ],

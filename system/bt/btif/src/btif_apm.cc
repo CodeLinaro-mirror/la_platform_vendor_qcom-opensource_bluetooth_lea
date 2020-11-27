@@ -37,7 +37,7 @@
 
 #include "bt_common.h"
 #include "btif_common.h"
-//#include "btif_ahim.h"
+#include "btif_ahim.h"
 
 #define A2DP_PROFILE 0x0001
 #define BROADCAST_BREDR 0x0400
@@ -91,13 +91,13 @@ static void btif_update_active_device(uint16_t audio_type, char* param) {
   BTIF_TRACE_WARNING("%s() New Active Device: %s, Profile: %x\n", __func__,
                 active_device_profile[audio_type].peer_bda.ToString().c_str(),
                 active_device_profile[audio_type].profile);
-  /*if(active_device_profile[audio_type].profile == A2DP_PROFILE) {
+  if(active_device_profile[audio_type].profile == A2DP_PROFILE) {
     btif_ahim_update_current_profile(A2DP);
   } else if(active_device_profile[audio_type].profile == BROADCAST_LE) {
     btif_ahim_update_current_profile(BROADCAST);
   } else {
     btif_ahim_update_current_profile(CAP);
-  }*/
+  }
 }
 
 void btif_get_active_device(btif_av_state_t audio_type, RawAddress* peer_bda) {

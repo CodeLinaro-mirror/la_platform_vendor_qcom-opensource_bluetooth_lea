@@ -73,7 +73,7 @@
 #endif
 #include "state_machine.h"
 
-#define BIG_COMPILE 0
+#define BIG_COMPILE 1
 
 #define BTIF_BAP_BA_NUM_CB       1
 #define kDefaultMaxBroadcastSupported 1
