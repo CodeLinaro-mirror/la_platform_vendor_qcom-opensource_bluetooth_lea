@@ -67,7 +67,7 @@ import android.os.SystemProperties;
 public class MediaAudio {
     private static MediaAudio sMediaAudio;
     private AdapterService mAdapterService;
-    private BapBroadcastService mBapBroadcastService;
+//    private BapBroadcastService mBapBroadcastService;
     private ActiveDeviceManagerService mActiveDeviceManager;
     private Context mContext;
     BapBroadcastManager mBapBroadcastManager;
@@ -879,7 +879,7 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
     }
 
     class BapBroadcastManager {
-        void setCodecConfig(String codecConfig, int channelMode) {
+        void setCodecPreference(String codecConfig, int channelMode) {
             /*BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
             if(mBapBroadcastService != null) {
                 mBapBroadcastService.setCodecPreference(codecConfig, channelMode);

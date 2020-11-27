@@ -46,7 +46,7 @@
 
 #include <hardware/bluetooth.h>
 #include <hardware/bt_cap.h>
-#include "audio_hal_interface/a2dp_encoding.h"
+//#include "audio_hal_interface/a2dp_encoding.h"
 #include "bt_common.h"
 #include "bt_utils.h"
 #include "bta/include/bta_api.h"
