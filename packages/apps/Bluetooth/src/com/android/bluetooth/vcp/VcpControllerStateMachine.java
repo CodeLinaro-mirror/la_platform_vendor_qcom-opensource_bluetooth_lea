@@ -759,14 +759,14 @@ final class VcpControllerStateMachine extends StateMachine {
     private void processVolumeStateEvent(int vcpVol, int mute) {
         log("process volume state event");
 
-        if (mRemoteVolume == -1 || mRemoteVolume != vcpVol ||
-                mAbsVolSetInProgress == true) {
-            processVolumeChanged(vcpVol);
-        }
-
         if (mRemoteVolume == -1 || mMuteState != mute ||
                 mMuteChangeInProgress == true) {
             processMuteChanged(mute);
+        }
+
+        if (mRemoteVolume == -1 || mRemoteVolume != vcpVol ||
+                mAbsVolSetInProgress == true) {
+            processVolumeChanged(vcpVol);
         }
     }
 
@@ -800,7 +800,7 @@ final class VcpControllerStateMachine extends StateMachine {
                     Log.w(TAG, "Set abs vol retry exceed max times");
                     mRequestedVolume = -1;
                     mAbsVolRetryTimes = 0;
-		} else {
+                } else {
                     mAbsVolRetryTimes += 1;
                     if (mNativeInterface.setAbsVolume(mRequestedVolume, mDevice)) {
                         sendMessageDelayed(SET_ABS_VOL_TIMEOUT, mDevice,
@@ -812,7 +812,7 @@ final class VcpControllerStateMachine extends StateMachine {
                         mRequestedVolume = -1;
                         mAbsVolRetryTimes = 0;
                     }
-		}
+                }
             }
         }
 
@@ -828,12 +828,17 @@ final class VcpControllerStateMachine extends StateMachine {
                                                             CMD_TIMEOUT_DELAY);
                         mAbsVolSetInProgress = true;
                         mRequestedVolume = initialVolume;
+                        mVcpController.setAbsVolumeSupport(mDevice, true, initialVolume);
                         return;
                     } else {
                         Log.e(TAG, "Set absolute volume failed for device: " + mDevice);
                     }
                 }
             }
+            Log.w(TAG, "Set abs volume support and update initial volume to CAP");
+            mRemoteVolume = vcpVol;
+            mVcpController.setAbsVolumeSupport(mDevice, true, vcpVol);
+            return;
         }
 
         if (mRemoteVolume != vcpVol) {
