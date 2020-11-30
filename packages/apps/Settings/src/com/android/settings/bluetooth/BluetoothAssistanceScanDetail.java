@@ -74,6 +74,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     public static final String KEY_GROUP_OP = "group_op";
     static final String KEY_AVAIL_LE_AUDIO_SOURCES = "available_audio_sources";
     static final String KEY_FOOTER_PREF = "footer_preference";
+    static final String SCAN_DEL_NAME = "Scan Delegator";
 
     BluetoothProgressCategory mAvailableDevicesCategory;
     FooterPreference mFooterPreference;
@@ -96,12 +97,12 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     private String getBluetoothName(BluetoothDevice dev) {
         String aliasName = null;
         if (dev == null) {
-            aliasName = "Scan delegator";
+            aliasName = SCAN_DEL_NAME;
         } else {
             aliasName = dev.getAlias();
             aliasName = TextUtils.isEmpty(aliasName) ? dev.getAddress() : aliasName;
             if (aliasName == null) {
-                aliasName = "Scan delegator";
+                aliasName = SCAN_DEL_NAME;
             }
         }
         BroadcastScanAssistanceUtils.debug(TAG, "getBluetoothName returns" + aliasName);
@@ -118,6 +119,12 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
             case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED:
             case BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_ID:
                 errorMessage = R.string.bluetooth_source_selection_error_message;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_DUPLICATE_ADDITION :
+                errorMessage = R.string.bluetooth_source_dup_addition_error_message;
+                break;
+            case BleBroadcastAudioScanAssistCallback.BASS_STATUS_NO_EMPTY_SLOT :
+                errorMessage = R.string.bluetooth_source_no_empty_slot_error_message;
                 break;
         }
         return errorMessage;
@@ -416,7 +423,11 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     void initPreferencesFromPreferenceScreen() {
         mScanDelegatorName = findPreference("bt_bcast_rcvr_device");
         mScanDelegatorName.setSelectable(false);
-        mScanDelegatorName.setSummary(getBluetoothName(mCachedDevice.getDevice()));
+        if (mCachedDevice == null) {
+            mScanDelegatorName.setSummary(SCAN_DEL_NAME);
+        } else {
+            mScanDelegatorName.setSummary(getBluetoothName(mCachedDevice.getDevice()));
+        }
         mAvailableDevicesCategory = (BluetoothProgressCategory) findPreference(KEY_AVAIL_LE_AUDIO_SOURCES);
         mFooterPreference = (FooterPreference) findPreference(KEY_FOOTER_PREF);
         mFooterPreference.setSelectable(false);

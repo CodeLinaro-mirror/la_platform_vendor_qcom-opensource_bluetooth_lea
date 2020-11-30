@@ -105,6 +105,7 @@ import android.util.Log;
 import java.util.UUID;
 import java.util.Collection;
 import android.os.UserHandle;
+import java.lang.IllegalArgumentException;
 
 import com.android.bluetooth.btservice.ProfileService;
 /*_PACS
@@ -454,8 +455,14 @@ final class BassClientStateMachine extends StateMachine {
             //Cache Scan res for Retrys
             mScanRes = scanRes;
             mService.getBassUtils().leScanControl(true);
-            mPeriodicAdvManager.registerSync(scanRes, 0,
+            try {
+               mPeriodicAdvManager.registerSync(scanRes, 0,
                                             PSYNC_TIMEOUT, mPeriodicAdvCallback);
+            } catch (IllegalArgumentException ex) {
+                Log.w(TAG, "registerSync:IllegalArguementException");
+                mService.sendBroadcastSourceSelectedCallback(mDevice, null,
+                    BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED);
+            }
             //updating mainly for Address type here
             mService.updatePAResultsMap(scanRes.getDevice(), scanRes.getAddressType(),
                           BCService.INVALID_SYNC_HANDLE, BCService.INVALID_ADV_SID);
@@ -505,10 +512,17 @@ final class BassClientStateMachine extends StateMachine {
     }
 
     private void cancelActiveSync() {
-        removeMessages(PSYNC_ACTIVE_TIMEOUT_MS);
+        log("cancelActiveSync");
         BluetoothDevice activeSyncedSrc = mService.getActiveSyncedSource();
         if (activeSyncedSrc != null) {
-            mPeriodicAdvManager.unregisterSync(mPeriodicAdvCallback);
+            removeMessages(PSYNC_ACTIVE_TIMEOUT_MS);
+            try {
+                log("calling unregisterSync");
+                mPeriodicAdvManager.unregisterSync(mPeriodicAdvCallback);
+            } catch (IllegalArgumentException ex) {
+                Log.w(TAG, "unregisterSync:IllegalArguementException");
+                //ignore
+            }
             mService.clearPAResults(activeSyncedSrc);
             mService.setActiveSyncedSource(null);
             //trigger scan stop here
@@ -598,7 +612,12 @@ final class BassClientStateMachine extends StateMachine {
                 if (mNoPast == false && syncHandle != BCService.INVALID_SYNC_HANDLE) {
                     if (isAddedBroadcastSourceIsLocal(srcInfo.getSourceDevice())) {
                         log("Collocated Case Initiate PAST for :" + mDevice + "syncHandle:" +  syncHandle);
-                        mPeriodicAdvManager.transferSetInfo(mDevice, 0, syncHandle,mPeriodicAdvCallback);
+                        try {
+                            mPeriodicAdvManager.transferSetInfo(mDevice, 0, syncHandle,mPeriodicAdvCallback);
+                        } catch (IllegalArgumentException ex) {
+                            Log.w(TAG, "transferSetInfo: IllegalArgumentException : PAST failure");
+                            //ignore
+                        }
                      } else {
                         log("Initiate PAST for :" + mDevice + "syncHandle:" +  syncHandle);
                         mPeriodicAdvManager.transferSync(mDevice, 0, syncHandle);
@@ -1751,7 +1770,7 @@ final class BassClientStateMachine extends StateMachine {
                       break;
                  case CONNECTION_STATE_CHANGED:
                      int state = (int)message.obj;
-                     Log.w(TAG, "Connecting: connection state changed:" + state);
+                     Log.w(TAG, "ConnectedProcessing: connection state changed:" + state);
                      if (state == BluetoothProfile.STATE_CONNECTED) {
                          Log.w(TAG, "should never happen from this state");
                      } else {
@@ -1839,7 +1858,7 @@ final class BassClientStateMachine extends StateMachine {
                      break;
                  case CONNECTION_STATE_CHANGED:
                      int state = (int)message.obj;
-                     Log.w(TAG, "Connecting: connection state changed:" + state);
+                     Log.w(TAG, "Disconnecting: connection state changed:" + state);
                      if (state == BluetoothProfile.STATE_CONNECTED) {
                          Log.e(TAG, "should never happen from this state");
                          transitionTo(mConnected);
