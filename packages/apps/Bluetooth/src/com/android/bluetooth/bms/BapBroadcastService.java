@@ -154,6 +154,7 @@ public class BapBroadcastService extends ProfileService {
     public static UUID BASIC_AUDIO_UUID = UUID.fromString("00008FDC-0000-1000-8000-00805F9B34FB");
     private BapBase mBapBase;
     private MediaAudio mMediaAudio;
+    private boolean new_codec_id = false;
     List <String> broadcast_supported_config = new ArrayList<String>(List.of("16_2", "24_2", "48_1", "48_2", "48_3", "48_4", "48_5", "48_6"));
     private static final int MSG_ENABLE_BROADCAST = 1;
     private static final int MSG_DISABLE_BROADCAST = 2;
@@ -206,6 +207,10 @@ public class BapBroadcastService extends ProfileService {
             mNumSubGrps = 2;
             mNumBises = 4;
             //mHapCodecConfig = new BapCodecConfig(mPartialSimulcast);
+        }
+        String mNewCodecId = SystemProperties.get("persist.vendor.btstack.new_lc3_id");
+        if (mNewCodecId.isEmpty() || "true".equals(mNewCodecId)) {
+            new_codec_id = true;
         }
         int offload_mode = 1; //offload
         mBapBroadcastNativeInterface.init(1, mCodecConfig,offload_mode);
@@ -428,6 +433,7 @@ public class BapBroadcastService extends ProfileService {
                     if (IsCodecConfigChanged(mCodecStatus.getCodecConfig())) {
                         mBapCodecConfig.updateBapCodecConfig(mCodecStatus.getCodecConfig());
                         mBapBase.populateBase();
+                        mBroadcastAdvertiser.updatePAwithBase();
                     }
                     broadcastCodecConfig(mCodecStatus);
                     mMediaAudio = MediaAudio.get();
@@ -693,6 +699,9 @@ public class BapBroadcastService extends ProfileService {
                 if (DBG) Log.d (TAG,"SetEncryption: invalid encrytion length requested");
                 return false;
             }
+        } else {
+            Log.d(TAG,"Selected unencrypted");
+            enc_len = 0;
         }
         if (!use_existing) {
             Log.d (TAG,"Generate new ecrytpion key of lenght = " + enc_len);
@@ -1119,7 +1128,8 @@ public class BapBroadcastService extends ProfileService {
         byte mAudioLocationCentre = 0x04;
         byte mOctetsPerFrameLength = 3;
         byte mOctestPerFrameType = 0x04;
-        long LC3_CODEC_ID = 0x0000000001;
+        long LC3_CODEC_ID_OLD = 0x0000000001;
+        long LC3_CODEC_ID = 0x0000000007;
         byte mCodecConfigLength = 0x10; //to be changed
         byte mMediaContextType = 0x10;
         byte [] BapBaseArray = null;
@@ -1129,7 +1139,11 @@ public class BapBroadcastService extends ProfileService {
           //mccid = 0;
           //int presentationDelay = 0x000014;
           mPresentationDelay = intTobyteArray(presentationDelay, 3);
-          mCodecId = longTobyteArray(LC3_CODEC_ID,5);
+          if (new_codec_id) {
+              mCodecId = longTobyteArray(LC3_CODEC_ID,5);
+          } else {
+              mCodecId = longTobyteArray(LC3_CODEC_ID_OLD,5);
+          }
           mCodecSpecificLength[0] = mCodecConfigLength;
           mCodecSpecificSampleRate = updateSampleRate();
           mCodecSpecificFrameDuration = updateFrameDuration();
@@ -1278,6 +1292,24 @@ public class BapBroadcastService extends ProfileService {
           }
           return val;
       }
+      public int calculateBisPerGroup() {
+          int mChMode = mCodecConfig.getChannelMode();
+          int numbis = 2;
+          switch (mChMode) {
+              case BluetoothCodecConfig.CHANNEL_MODE_MONO:
+              case BluetoothCodecConfig.CHANNEL_MODE_JOINT_STEREO:
+                  Log.d(TAG,"BisPerGroup is 1");
+                  numbis = 1;
+                  break;
+              case BluetoothCodecConfig.CHANNEL_MODE_STEREO:
+                  Log.d(TAG,"BisPerGroup is 2");
+                  numbis = 2;
+                  break;
+              default:
+                  Log.e(TAG,"channel mode unknown");
+          }
+          return numbis;
+      }
       public void populateBase() {
           if (DBG) Log.d(TAG,"populateBase");
           byte [] baseL1 = populate_level1_base();
@@ -1291,7 +1323,11 @@ public class BapBroadcastService extends ProfileService {
       }
       private byte [] populate_level1_base() {
           mPresentationDelay = intTobyteArray(presentationDelay, 3);
-          mCodecId = longTobyteArray(LC3_CODEC_ID,5);
+          if (new_codec_id) {
+              mCodecId = longTobyteArray(LC3_CODEC_ID,5);
+          } else {
+              mCodecId = longTobyteArray(LC3_CODEC_ID_OLD,5);
+          }
           mCodecSpecificLength[0] = mCodecConfigLength;
           mCodecSpecificSampleRate = updateSampleRate();
           mCodecSpecificFrameDuration = updateFrameDuration();
@@ -1319,7 +1355,7 @@ public class BapBroadcastService extends ProfileService {
           ByteArrayOutputStream ByteStr = new ByteArrayOutputStream();
           //byte [] mL2CodecSpecificLength = new byte[1];
           byte [] metalength = new byte[1];
-          int bisPerGroup = mNumBises/mNumSubGrps;
+          int bisPerGroup = calculateBisPerGroup();//mNumBises/mNumSubGrps;
           byte [] numBises = new byte[1];
           numBises = intTobyteArray(bisPerGroup,1);
           byte [] bisInd = new byte[bisPerGroup];
@@ -1335,7 +1371,11 @@ public class BapBroadcastService extends ProfileService {
                   } else {
                       //Low quality
                       byte[] mcid = new byte[5];
-                      mcid = longTobyteArray(LC3_CODEC_ID,5);
+                      if (new_codec_id) {
+                          mcid = longTobyteArray(LC3_CODEC_ID,5);
+                      } else {
+                          mcid = longTobyteArray(LC3_CODEC_ID_OLD,5);
+                      }
                       mCodecSpecificLengthL2 = intTobyteArray(mCodecConfigLength, 1);
                       mCodecSpecificSampleRateL2 = updateHAPSampleRate();
                       mCodecSpecificFrameDurationL2 = updateFrameDuration();
@@ -1343,10 +1383,10 @@ public class BapBroadcastService extends ProfileService {
                       mCodecSpecificOctetsPerFrameL2 = updateHapOctetsPerFrame();
                       ByteStr.write(mcid, 0, mcid.length);
                       ByteStr.write(mL2CodecSpecificLength, 0, mL2CodecSpecificLength.length);
-                      ByteStr.write(mCodecSpecificSampleRateL2, 0, mCodecSpecificSampleRate.length);
-                      ByteStr.write(mCodecSpecificFrameDurationL2, 0, mCodecSpecificFrameDuration.length);
-                      ByteStr.write(mCodecSpecificAudioLocationL2, 0, mCodecSpecificAudioLocation.length);
-                      ByteStr.write(mCodecSpecificOctetsPerFrameL2, 0, mCodecSpecificOctetsPerFrame.length);
+                      ByteStr.write(mCodecSpecificSampleRateL2, 0, mCodecSpecificSampleRateL2.length);
+                      ByteStr.write(mCodecSpecificFrameDurationL2, 0, mCodecSpecificFrameDurationL2.length);
+                      ByteStr.write(mCodecSpecificAudioLocationL2, 0, mCodecSpecificAudioLocationL2.length);
+                      ByteStr.write(mCodecSpecificOctetsPerFrameL2, 0, mCodecSpecificOctetsPerFrameL2.length);
                   }
                   metalength = intTobyteArray(0, 1);//(byte)0;
                   for (int j = 0; j < bisPerGroup;j++) {
