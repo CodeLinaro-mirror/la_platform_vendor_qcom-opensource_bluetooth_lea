@@ -539,13 +539,13 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
          }
      }
 
-     boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes) {
-        log("selectBroadcastSource(" + device + ")");
+     boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes, boolean isGroupOp) {
+        log("selectBroadcastSource(" + device + ": groupop" + isGroupOp +")");
         final IBluetoothScanOffloader service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
-                return service.selectBroadcastSource(device, scanRes);
+                return service.selectBroadcastSource(device, scanRes, isGroupOp);
             }
             if (service == null) Log.w(TAG, "Proxy not attached to service");
             return false;

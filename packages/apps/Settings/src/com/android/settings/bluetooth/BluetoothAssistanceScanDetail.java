@@ -619,7 +619,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     public void onBluetoothStateChanged(int bluetoothState) {
         //TBD: can be removed
         super.onBluetoothStateChanged(bluetoothState);
-        //updateContent(bluetoothState);
+        updateContent(bluetoothState);
         if (bluetoothState == BluetoothAdapter.STATE_ON) {
             showBluetoothTurnedOnToast();
         }
