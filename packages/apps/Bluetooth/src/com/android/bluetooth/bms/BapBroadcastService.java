@@ -988,11 +988,15 @@ public class BapBroadcastService extends ProfileService {
                                          int status) {
             Log.i(TAG, "onAdvertisingSetStarted status " + status
                  + " advertisingSet: " + advertisingSet + " txPower " + txPower);
+            if (status != BluetoothGatt.GATT_SUCCESS) {
+                Log.e(TAG,"Failed to start Broadcast Advertisement");
+                int prev_state = mBroadcastState;
+                mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                broadcastState(mBroadcastState,prev_state);
+            }
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 mAdvertisingSet = advertisingSet;
                 mIsAdvertising = true;
-            }
-            if (status == BluetoothGatt.GATT_SUCCESS) {
                 int prev_state = mBroadcastState;
                 mBroadcastState = BluetoothBapBroadcast.STATE_ENABLED;
                 Log.i(TAG,"onAdvertisingSetStarted: adv_id = " + advertisingSet.getAdvertiserId() + "copied id = " + mAdvertisingSet.getAdvertiserId());
