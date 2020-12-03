@@ -31,6 +31,7 @@
 #include "ucast_client_int.h"
 #include "bt_trace.h"
 #include "btif/include/btif_bap_codec_utils.h"
+#include "osi/include/properties.h"
 
 namespace bluetooth {
 namespace bap {
@@ -76,6 +77,8 @@ constexpr uint32_t LTV_VAL_CHNL_ALLOC_MONO  = 0x00000000;
 constexpr uint8_t  LTV_LEN_OCTS_PER_FRAME   = 0X03;
 constexpr uint8_t  LTV_TYPE_OCTS_PER_FRAME  = 0X04;
 
+constexpr uint8_t  LC3_CODEC_ID          = 0x07;
+constexpr uint8_t  OLD_LC3_CODEC_ID      = 0x01;
 // common functions used from Stream tracker state Handlers
 uint8_t StreamTracker::ChooseBestCodec(StreamType stream_type,
                               std::vector<CodecQosConfig> *codec_qos_configs,
@@ -770,19 +773,40 @@ bool StreamTracker::PrepareCodecConfigPayload(
   codec_params.insert(codec_params.end(), ((uint8_t *)&octs_per_frame),
                         ((uint8_t *)&octs_per_frame) + sizeof(uint16_t));
 
-  LOG(WARNING) << __func__  << " going for ASCS codec config op";
-  AseCodecConfigOp codec_config_op = {
-                        .ase_id = stream->ase_id,
-                        .direction = stream->direction,
-                        .tgt_latency =  0x03, //TODO
-                        .tgt_phy = 0x02, // TODO
-                        .codec_id = { 1, 0, 0, 0, 0 },
-                        .codec_params_len =
-                            static_cast <uint8_t> (codec_params.size()),
-                                        //len   type  value
-                        .codec_params = codec_params
-  };
-  ase_ops->push_back(codec_config_op);
+  char lc3_id[PROPERTY_VALUE_MAX] = "true";
+  property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "true");
+
+  LOG(WARNING) << __func__  << ": going for ASCS codec config op";
+
+  if (strncmp("true", lc3_id, 5)) {
+    LOG(WARNING) << __func__  << ": going with old LC3 codec ID";
+    AseCodecConfigOp codec_config_op = {
+                          .ase_id = stream->ase_id,
+                          .direction = stream->direction,
+                          .tgt_latency =  0x03, //TODO
+                          .tgt_phy = 0x02, // TODO
+                          .codec_id = {OLD_LC3_CODEC_ID, 0, 0, 0, 0},
+                          .codec_params_len =
+                              static_cast <uint8_t> (codec_params.size()),
+                                          //len   type  value
+                          .codec_params = codec_params
+      };
+      ase_ops->push_back(codec_config_op);
+  } else {
+    LOG(WARNING) << __func__  << ": going with new LC3 codec ID";
+    AseCodecConfigOp codec_config_op = {
+                          .ase_id = stream->ase_id,
+                          .direction = stream->direction,
+                          .tgt_latency =  0x03, //TODO
+                          .tgt_phy = 0x02, // TODO
+                          .codec_id = {LC3_CODEC_ID, 0, 0, 0, 0},
+                          .codec_params_len =
+                              static_cast <uint8_t> (codec_params.size()),
+                                          //len   type  value
+                          .codec_params = codec_params
+    };
+    ase_ops->push_back(codec_config_op);
+  }
   return true;
 }
 
