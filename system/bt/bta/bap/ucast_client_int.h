@@ -36,6 +36,7 @@
 #include "bta_pacs_client_api.h"
 #include "bta_ascs_client_api.h"
 #include "bt_trace.h"
+#include "uclient_alarm.h"
 
 namespace bluetooth {
 namespace bap {
@@ -52,6 +53,9 @@ using bluetooth::bap::cis::CisInterface;
 
 using bluetooth::bap::cis::CigState;
 using bluetooth::bap::cis::CisState;
+
+using bluetooth::bap::alarm::BapAlarm;
+using bluetooth::bap::alarm::BapAlarmCallbacks;
 
 class UstreamManager;
 class UstreamManagers;
@@ -83,6 +87,7 @@ typedef enum {
   ASCS_ASE_OP_FAILED_EVT,
   CIS_GROUP_STATE_EVT,
   CIS_STATE_EVT,
+  BAP_TIME_OUT_EVT,
 } BapEvent;
 
 struct BapConnect {
@@ -160,7 +165,6 @@ struct PacsDiscovery {
   uint32_t available_contexts;
   uint32_t supported_contexts;
 };
-
 
 struct PacsAvailableContexts {
   RawAddress bd_addr;
@@ -313,6 +317,27 @@ union BapEventData {
   PacsAvailableContexts pacs_audio_context_rsp;
 };
 
+class StreamTracker;
+
+enum class TimeoutVal { //in milli seconds(1sec = 1000ms)
+  ConnectingTimeout = 5000,
+  StartingTimeout = 1000,
+  StoppingTimeout = 1000,
+  DisconnectingTimeout = 1000,
+  ReconfiguringTimeout = 3000,
+};
+
+enum class TimeoutReason {
+  STATE_TRANSITION = 1,
+};
+
+struct BapTimeout {
+  RawAddress bd_addr;
+  StreamTracker* tracker;
+  TimeoutReason reason;
+  int transition_state;
+};
+
 class StreamTracker : public bluetooth::common::StateMachine {
  public:
   enum {
@@ -348,6 +373,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
     void OnEnter() override;
     void OnExit() override;
     bool ProcessEvent(uint32_t event, void* p_data) override;
+    alarm_t* state_transition_timer;
+    BapTimeout timeout;
 
    private:
     StreamTracker &tracker_;
@@ -380,6 +407,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
     void OnExit() override;
     bool ProcessEvent(uint32_t event, void* p_data) override;
     bool CheckAndUpdateStreamingState();
+    alarm_t* state_transition_timer;
+    BapTimeout timeout;
 
    private:
     StreamTracker &tracker_;
@@ -412,6 +441,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
     bool TerminateCis(UcastAudioStream *stream);
     bool RemoveDataPath(UcastAudioStream *stream);
     bool CheckAndUpdateStoppedState();
+    alarm_t* state_transition_timer;
+    BapTimeout timeout;
 
    private:
     StreamTracker &tracker_;
@@ -430,6 +461,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
     bool TerminateGattConnection();
     void ContinueDisconnection(UcastAudioStream *stream);
     bool CheckAndUpdateDisconnectedState();
+    alarm_t* state_transition_timer;
+    BapTimeout timeout;
 
    private:
     StreamTracker &tracker_;
@@ -445,6 +478,8 @@ class StreamTracker : public bluetooth::common::StateMachine {
     void OnEnter() override;
     void OnExit() override;
     bool ProcessEvent(uint32_t event, void* p_data) override;
+    alarm_t* state_transition_timer;
+    BapTimeout timeout;
 
    private:
     StreamTracker &tracker_;
@@ -548,6 +583,13 @@ class StreamTracker : public bluetooth::common::StateMachine {
 
   bool PrepareCodecConfigPayload(std::vector<AseCodecConfigOp> *ase_ops,
                                  UcastAudioStream *stream);
+
+  alarm_t* SetTimer(const char* alarmname, BapTimeout* timeout,
+                                           TimeoutReason reason, uint64_t ms);
+
+  void ClearTimer(alarm_t* timer, const char* alarmname);
+
+  void OnTimeout(void* data);
 
   StreamControlType GetControlType() {
     return str_ops_type;
@@ -730,6 +772,9 @@ class StreamTrackers {
   bool ChangeOpType( StreamType stream_type,
                      StreamControlType new_ops_type);
 
+  bool IsStreamTrackerValid(StreamTracker* Tracker,
+                                     std::vector<int> *state_ids);
+
   size_t size() { return (stream_trackers.size()); }
 
   std::vector<StreamTracker *> stream_trackers;
@@ -911,11 +956,12 @@ class UstreamManager {
    UstreamManager(const RawAddress& address, PacsClient *pacs_client,
                   uint16_t pacs_client_id,
                   AscsClient *ascs_client, CisInterface *cis_intf,
-                  UcastClientCallbacks* callbacks)
+                  UcastClientCallbacks* callbacks,
+                  BapAlarm *bap_alarm)
        : address(address) , pacs_client(pacs_client),
          pacs_client_id(pacs_client_id),
          ascs_client(ascs_client), cis_intf(cis_intf),
-         ucl_callbacks(callbacks) {
+         ucl_callbacks(callbacks), bap_alarm(bap_alarm) {
      pacs_state = ConnectionState::DISCONNECTED;
      gatt_pending_data.pacs_pending_cmd = GattPendingCmd::NONE;
      gatt_pending_data.ascs_pending_cmd = GattPendingCmd::NONE;
@@ -975,6 +1021,10 @@ class UstreamManager {
      return cis_intf;
    }
 
+   BapAlarm *GetBapAlarm() {
+     return bap_alarm;
+   }
+
    UcastAudioStreams *GetAudioStreams() {
      return  &audio_streams;
    }
@@ -1005,6 +1055,7 @@ class UstreamManager {
    StreamContexts stream_contexts;
    GattPendingData gatt_pending_data;
    UcastClientCallbacks* ucl_callbacks;
+   BapAlarm *bap_alarm;
 };
 
 class UstreamManagers {
@@ -1015,7 +1066,7 @@ class UstreamManagers {
   UstreamManager* FindorAddByAddress(const RawAddress& address,
                   PacsClient *pacs_client, uint16_t pacs_client_id,
                   AscsClient *ascs_client, CisInterface *cis_intf,
-                  UcastClientCallbacks* callbacks);
+                  UcastClientCallbacks* callbacks, BapAlarm* bap_alarm);
 
 
   std::vector<UstreamManager *> *GetAllManagers();

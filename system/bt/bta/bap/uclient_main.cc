@@ -79,6 +79,8 @@ using bluetooth::bap::cis::CigState;
 using bluetooth::bap::cis::CisState;
 using bluetooth::bap::cis::CisInterface;
 
+using bluetooth::bap::alarm::BapAlarm;
+using bluetooth::bap::alarm::BapAlarmCallbacks;
 
 class UcastClientImpl;
 UcastClientImpl* instance = nullptr;
@@ -187,6 +189,16 @@ class AscsClientCallbacksImpl : public AscsClientCallbacks {
     }
 };
 
+class BapAlarmCallbacksImpl : public BapAlarmCallbacks {
+  public:
+    ~BapAlarmCallbacksImpl() = default;
+    /** Callback for timer timeout */
+    void OnTimeout(void* data) {
+      do_in_bta_thread(FROM_HERE, Bind(&BapAlarmCallbacks::OnTimeout,
+                                       Unretained(UcastClient::Get()), data));
+    }
+};
+
 class UcastClientImpl : public UcastClient {
  public:
   ~UcastClientImpl() override = default;
@@ -197,7 +209,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     BapConnect data = { .bd_addr = address, .is_direct = is_direct,
                         .streams = streams};
@@ -209,7 +221,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
 
     // hand over the request to stream manager
     BapDisconnect data = { .bd_addr = address,
@@ -222,7 +234,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
 
     // hand over the request to stream manager
     BapStart data = { .bd_addr = address,
@@ -235,7 +247,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
 
     // hand over the request to stream manager
     BapStop data = { .bd_addr = address,
@@ -249,7 +261,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
 
     // hand over the request to stream manager
     BapReconfig data = { .bd_addr = address,
@@ -277,7 +289,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     PacsConnectionState data = { .bd_addr = address,
                                  .state = state
@@ -291,7 +303,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     PacsAvailableContexts data = {
                            .bd_addr = address,
@@ -311,7 +323,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     PacsDiscovery data = {
                            .status = status,
@@ -338,7 +350,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     AscsConnectionState data = { .bd_addr = address,
                                  .state = state
@@ -354,7 +366,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     AscsOpFailed data = {
                            .bd_addr = address,
@@ -370,7 +382,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     AscsState data = {
                            .bd_addr = address,
@@ -384,7 +396,7 @@ class UcastClientImpl : public UcastClient {
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,
                                     ascs_client, cis_intf,
-                                    ucl_callbacks);
+                                    ucl_callbacks, bap_alarm);
     // hand over the request to stream manager
     AscsDiscovery data = {
                            .status = status,
@@ -424,6 +436,17 @@ class UcastClientImpl : public UcastClient {
     }
   }
 
+  void OnTimeout(void* data) override {
+    LOG(ERROR) << __func__;
+    BapTimeout* data_ = (BapTimeout *)data;
+    UstreamManager *mgr = strm_mgrs.FindorAddByAddress(data_->bd_addr,
+                                    pacs_client, pacs_client_id,
+                                    ascs_client, cis_intf,
+                                    ucl_callbacks, bap_alarm);
+    // hand over the request to stream manager
+    mgr->ProcessEvent(BAP_TIME_OUT_EVT, data);
+  }
+
   bool Init(UcastClientCallbacks *callback) {
     // register callbacks with CIS, ASCS client, PACS client
     pacs_callbacks = new PacsClientCallbacksImpl;
@@ -438,6 +461,10 @@ class UcastClientImpl : public UcastClient {
     CisInterface::Initialize(cis_callbacks);
     cis_intf = CisInterface::Get();
 
+    bap_alarm_cb = new BapAlarmCallbacksImpl;
+    BapAlarm::Initialize(bap_alarm_cb);
+    bap_alarm = BapAlarm::Get();
+
     pacs_client_id = 0;
     if(ucl_callbacks != nullptr) {
       // flag an error
@@ -451,20 +478,24 @@ class UcastClientImpl : public UcastClient {
   bool CleanUp() {
     if(ucl_callbacks != nullptr) {
       ucl_callbacks = nullptr;
-      // call clean ups for each clients ( ascs, pacs, cis)
-      LOG(ERROR) << __func__ << " Cleaning up pacs, ascs clients and cis intf";
+      //call clean ups for each clients(ascs, pacs, cis and bap_alarm)
+      LOG(ERROR) << __func__
+                 <<": Cleaning up pacs, ascs clients, cis intf and bap_alarm.";
       pacs_client->CleanUp(pacs_client_id);
       ascs_client->CleanUp(0x01);
       cis_intf->CleanUp();
+      bap_alarm->CleanUp();
       pacs_client = nullptr;
       ascs_client = nullptr;
       cis_intf = nullptr;
+      bap_alarm = nullptr;
       // remove all stream managers and other clean ups
       return true;
     } else {
       return false;
     }
   }
+
  private:
   UcastClientCallbacks* ucl_callbacks;
   UstreamManagers strm_mgrs;
@@ -475,8 +506,9 @@ class UcastClientImpl : public UcastClient {
   CisInterface *cis_intf;
   CisInterfaceCallbacks *cis_callbacks;
   uint16_t pacs_client_id;
+  BapAlarm* bap_alarm;
+  BapAlarmCallbacks* bap_alarm_cb;
 };
-
 
 void UcastClient::Initialize(UcastClientCallbacks* callbacks) {
   if (!instance) {

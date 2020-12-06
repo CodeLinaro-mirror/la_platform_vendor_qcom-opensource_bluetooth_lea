@@ -286,6 +286,22 @@ bool StreamTrackers::ChangeOpType( StreamType stream_type,
   return true;
 }
 
+bool StreamTrackers::IsStreamTrackerValid(StreamTracker* tracker,
+                                           std::vector<int> *state_ids) {
+  vector<StreamTracker *> trackers_ = GetTrackersByStates(state_ids);
+  LOG(WARNING) << __func__;
+  if(trackers_.empty()) return false;
+
+  for (auto it = trackers_.begin(); it != trackers_.end();) {
+    if ((*it) == tracker) {
+      LOG(WARNING) << __func__ <<": Cached Tracker is valid";
+      return true;
+    }
+    it++;
+  }
+  return false;
+}
+
 bool UstreamManager::PushEventToTracker(uint32_t event, void *p_data,
                                         std::vector<int> *state_ids) {
   vector<StreamTracker *> trackers = stream_trackers.GetTrackersByStates(
@@ -301,8 +317,9 @@ bool UstreamManager::PushEventToTracker(uint32_t event, void *p_data,
 }
 
 void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
-  LOG(WARNING) << __func__  << loghex(event) << "  " << p_data;
-   LOG(WARNING) << __func__  << GetAddress();
+  LOG(WARNING) << __func__  <<": event: " << loghex(event)
+                            <<", p_data: " << p_data
+                            <<", bt_add: " << GetAddress();
 
   std::vector<int> stable_state_ids = { StreamTracker::kStateConnected,
                                         StreamTracker::kStateStreaming,
@@ -320,12 +337,12 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
     case BAP_CONNECT_REQ_EVT: {
       BapConnect *evt_data = (BapConnect *) p_data;
       std::vector<StreamConnect> conn_streams = evt_data->streams;
-      LOG(WARNING) << __func__  << " size " << conn_streams.size();
+      LOG(WARNING) << __func__  << ": size: " << conn_streams.size();
 
       for (auto it = conn_streams.begin(); it != conn_streams.end();) {
         StreamContext *context = contexts->FindOrAddByType(it->stream_type);
         if(context && context->stream_state != StreamState::DISCONNECTED) {
-          LOG(WARNING) << __func__  << " Stream is not in disconnected state";
+          LOG(WARNING) << __func__  << ": Stream is not in disconnected state";
           it = conn_streams.erase(it);
         } else {
           it++;
@@ -333,7 +350,7 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
       }
 
       if(!conn_streams.size()) {
-        LOG(ERROR) << __func__  << " All streams are not in disconnected state";
+        LOG(ERROR) << __func__  << ": All streams are not in disconnected state";
         break;
       }
 
@@ -345,7 +362,7 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
 
       if(tracker) {
         tracker->Start();
-        LOG(WARNING) << __func__  << " ProcessEvent ";
+        LOG(WARNING) << __func__  << ": ProcessEvent ";
         tracker->ProcessEvent(event, p_data);
       }
     } break;
@@ -687,6 +704,19 @@ void UstreamManager::ProcessEvent(uint32_t event, void *p_data) {
         tracker->ProcessEvent(event, p_data);
       }
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      BapTimeout* evt_data = (BapTimeout*) p_data;
+
+      //Get Cached tracker and check if it is valid
+      if (stream_trackers.IsStreamTrackerValid(evt_data->tracker,
+                                                &transient_state_ids)) {
+        PushEventToTracker(event, p_data, &transient_state_ids);
+      } else {
+        LOG(WARNING) << __func__  << ": Tracker is not valid ";
+      }
+    } break;
+
     default:
       break;
   }
@@ -709,7 +739,8 @@ UstreamManager* UstreamManagers::FindByAddress(const RawAddress& address) {
 UstreamManager* UstreamManagers::FindorAddByAddress(const RawAddress& address,
                         PacsClient *pacs_client, uint16_t pacs_client_id,
                         AscsClient *ascs_client, CisInterface *cis_intf,
-                        UcastClientCallbacks* ucl_callbacks)  {
+                        UcastClientCallbacks* ucl_callbacks,
+                        BapAlarm *bap_alarm)  {
   auto iter = std::find_if(strm_mgrs.begin(), strm_mgrs.end(),
                        [&address](UstreamManager *strm_mgr) {
                           return strm_mgr->GetAddress() == address;
@@ -718,7 +749,7 @@ UstreamManager* UstreamManagers::FindorAddByAddress(const RawAddress& address,
   if (iter == strm_mgrs.end()) {
     UstreamManager *strm_mgr = new UstreamManager(address, pacs_client,
                                    pacs_client_id, ascs_client, cis_intf,
-                                   ucl_callbacks);
+                                   ucl_callbacks, bap_alarm);
     strm_mgrs.push_back(strm_mgr);
     auto it = std::find_if(strm_mgrs.begin(), strm_mgrs.end(),
                        [&address](UstreamManager *strm_mgr) {

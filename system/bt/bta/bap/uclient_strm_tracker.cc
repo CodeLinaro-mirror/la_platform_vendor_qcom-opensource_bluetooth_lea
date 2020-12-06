@@ -32,6 +32,7 @@
 #include "bt_trace.h"
 #include "btif/include/btif_bap_codec_utils.h"
 #include "osi/include/properties.h"
+#include "uclient_alarm.h"
 
 namespace bluetooth {
 namespace bap {
@@ -51,6 +52,7 @@ using bluetooth::bap::ascs::AseStopReadyOp;
 using bluetooth::bap::ascs::AseDisableOp;
 using bluetooth::bap::ascs::AseReleaseOp;
 using cis::IsoHciStatus;
+using bluetooth::bap::alarm::BapAlarm;
 
 // TODO to change
 constexpr uint8_t  LTV_LEN_SAMP_FREQ        = 0X02;
@@ -305,9 +307,9 @@ bool StreamTracker::HandleInternalDisconnect(bool release) {
 
   std::vector<StreamType> streams;
 
-  LOG(WARNING) << __func__;
-
   int cur_state = StateId();
+  LOG(WARNING) << __func__ <<": cur_state: " << cur_state
+                           <<", release: " << release;
   switch(cur_state) {
     case StreamTracker::kStateConnecting: {
       std::vector<StreamConnect> *conn_streams = GetConnStreams();
@@ -330,7 +332,7 @@ bool StreamTracker::HandleInternalDisconnect(bool release) {
     } break;
   }
 
-  if(release) {
+  if (release) {
     StreamContexts *contexts = strm_mgr_->GetStreamContexts();
     AscsClient *ascs_client = strm_mgr_->GetAscsClient();
     UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
@@ -343,7 +345,11 @@ bool StreamTracker::HandleInternalDisconnect(bool release) {
 
       UcastAudioStream *stream = audio_strms->FindByAseId(context->ase_id);
 
-      if(stream && stream->overall_state == cur_state) {
+      LOG(WARNING) << __func__
+                   <<": ase_state: " << loghex(stream->ase_state);
+      if (stream && stream->overall_state == cur_state &&
+          stream->ase_state != ascs::ASE_STATE_IDLE &&
+          stream->ase_state != ascs::ASE_STATE_RELEASING) {
         LOG(WARNING) << __func__  << " going for ASCS release op";
         AseReleaseOp release_op = {
                                     .ase_id = stream->ase_id
@@ -425,7 +431,7 @@ void StreamTracker::HandleAseStateEvent(void *p_data,
 
   // check if current stream tracker is interested in this ASE update
   if(int_strm_trackers->FindByAseId(ase_id) == nullptr) {
-    LOG(WARNING) << __func__  << " Not intended for this tracker";
+    LOG(WARNING) << __func__ << ": Not intended for this tracker";
     return;
   }
 
@@ -445,9 +451,9 @@ void StreamTracker::HandleAseStateEvent(void *p_data,
     stream->pref_qos_params = ascs->ase_params.codec_config_params;
     // find out the stream for the given ase id
 
-    LOG(WARNING) << __func__  << " stream size " << loghex(audio_strms->size());
-    LOG(WARNING) << __func__  << " ase id " << loghex(ase_id);
-    LOG(WARNING) << __func__  << " stream " << stream;
+    LOG(WARNING) << __func__  << ": stream size: " << loghex(audio_strms->size())
+                              << ", ase id: " << loghex(ase_id)
+                              << ", stream: " << stream;
 
     // decide on best QOS params by comparing the upper layer prefs
     // and remote dev's preferences
@@ -825,8 +831,91 @@ bool StreamTracker::PrepareCodecConfigPayload(
   return true;
 }
 
+alarm_t* StreamTracker::SetTimer(const char* alarmname,
+                  BapTimeout* timeout, TimeoutReason reason, uint64_t ms) {
+  LOG(INFO) << __func__;
+  alarm_t* timer = nullptr;
+
+  timeout->bd_addr = strm_mgr_->GetAddress();
+  timeout->tracker = this;
+  timeout->reason = reason;
+  timeout->transition_state = StateId();
+
+  BapAlarm* bap_alarm = strm_mgr_->GetBapAlarm();
+  if (bap_alarm != nullptr) {
+    timer = bap_alarm->Create(alarmname);
+    if (timer == nullptr) {
+      LOG(ERROR) << __func__ << ": Not able to create alarm";
+      return nullptr;
+    }
+    LOG(INFO) << __func__ << ": starting " << alarmname;
+    bap_alarm->Start(timer, ms, timeout);
+  }
+  return timer;
+}
+
+void StreamTracker::ClearTimer(alarm_t* timer, const char* alarmname) {
+  BapAlarm* bap_alarm = strm_mgr_->GetBapAlarm();
+
+  if (bap_alarm != nullptr &&
+      bap_alarm->IsScheduled(timer)) {
+    LOG(INFO) << __func__ << ": clear " << alarmname;
+    bap_alarm->Stop(timer);
+  }
+}
+
+void StreamTracker::OnTimeout(void* data) {
+  BapTimeout* timeout = (BapTimeout *)data;
+  if (timeout == nullptr) {
+    LOG(INFO) << __func__ << ": timeout data null, return ";
+    return;
+  }
+
+  bool isReleaseNeeded = false;
+  int stream_tracker_id = timeout->transition_state;
+  LOG(INFO) << __func__ << ": stream_tracker_ID: " << stream_tracker_id
+            << ", timeout reason: " << static_cast<int>(timeout->reason);
+
+  if (timeout->reason == TimeoutReason::STATE_TRANSITION) {
+    if (stream_tracker_id == StreamTracker::kStateDisconnecting) {
+      TransitionTo(StreamTracker::kStateIdle);
+    } else if (stream_tracker_id == StreamTracker::kStateConnecting) {
+      StreamContexts *contexts = strm_mgr_->GetStreamContexts();
+      std::vector<StreamConnect> *conn_streams = GetConnStreams();
+      UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
+
+      LOG(WARNING) << __func__ << ": audio_strms: " << audio_strms->size()
+                               << ", conn_streams: " << conn_streams->size();
+
+      for (auto it = conn_streams->begin(); it != conn_streams->end(); it++) {
+        StreamContext *context = contexts->FindOrAddByType(it->stream_type);
+        LOG(INFO) << __func__ << ": connection_state: "
+                              << static_cast<int>(context->connection_state);
+
+        if(context->connection_state == IntConnectState::ASCS_DISCOVERED) {
+          UcastAudioStream *stream = audio_strms->FindByAseId(context->ase_id);
+
+          LOG(INFO) << __func__ << ": ase_state: " << stream->ase_state;
+          if (stream->ase_state != ascs::ASE_STATE_IDLE &&
+             stream->ase_state != ascs::ASE_STATE_RELEASING) {
+            LOG(WARNING) << __func__
+                         << ": ascs state is neither idle nor releasing";
+            isReleaseNeeded = true;
+            break;
+          }
+        }
+      }
+      LOG(INFO) << __func__ << ": isReleaseNeeded: " << isReleaseNeeded;
+      HandleInternalDisconnect(isReleaseNeeded);
+    } else { //All other transient states
+      HandleInternalDisconnect(true);
+    }
+  }
+  LOG(INFO) << __func__ << ": Exit";
+}
+
 void StreamTracker::StateIdle::OnEnter() {
-  LOG(INFO) << "StreamTracker State: Idle";
+  LOG(INFO) << ": StreamTracker State: Idle";
   UcastClientCallbacks* callbacks = strm_mgr_->GetUclientCbacks();
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
@@ -837,9 +926,11 @@ void StreamTracker::StateIdle::OnEnter() {
     return;
   }
 
+  LOG(WARNING) << __func__
+               << ": control_type: " << static_cast<int>(control_type);
   if(control_type == StreamControlType::Disconnect) {
     std::vector<StreamType> *disc_streams = tracker_.GetStreams();
-    LOG(WARNING) << __func__  << " size " << disc_streams->size();
+    LOG(WARNING) << __func__ << ": size: " << disc_streams->size();
     for (auto it = disc_streams->begin(); it != disc_streams->end();) {
       StreamStateInfo state;
       state.stream_type = *it;
@@ -871,7 +962,8 @@ void StreamTracker::StateIdle::OnExit() {
 }
 
 bool StreamTracker::StateIdle::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
 
   switch (event) {
     case BAP_CONNECT_REQ_EVT: {
@@ -900,7 +992,7 @@ bool StreamTracker::StateIdle::ProcessEvent(uint32_t event, void* p_data) {
 }
 
 void StreamTracker::StateConnecting::OnEnter() {
-  LOG(INFO) << "StreamTracker State: Connecting";
+  LOG(INFO) << ": StreamTracker State: Connecting";
   UcastClientCallbacks* callbacks = strm_mgr_->GetUclientCbacks();
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
@@ -911,7 +1003,7 @@ void StreamTracker::StateConnecting::OnEnter() {
   if(control_type != StreamControlType::Connect) return;
 
   ConnectionState pacs_state = strm_mgr_->GetPacsState();
-  LOG(WARNING) << __func__  << " size " << conn_streams->size();
+  LOG(WARNING) << __func__  << ": size: " << conn_streams->size();
   for (auto it = conn_streams->begin(); it != conn_streams->end();) {
     StreamStateInfo state;
     StreamContext *context = contexts->FindOrAddByType(it->stream_type);
@@ -928,24 +1020,39 @@ void StreamTracker::StateConnecting::OnEnter() {
     it++;
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
+
+  TimeoutReason reason = TimeoutReason::STATE_TRANSITION;
+  state_transition_timer = tracker_.SetTimer("StateConnectingTimer",
+                       &timeout, reason, ((conn_streams->size()) *
+                       (static_cast<uint64_t>(TimeoutVal::ConnectingTimeout))));
+  if (state_transition_timer == nullptr) {
+    LOG(ERROR) << __func__ << ": StateConnecting: Alarm not allocated.";
+    return;
+  }
 }
 
 void StreamTracker::StateConnecting::OnExit() {
-
+  LOG(INFO) << __func__ <<": StateConnecting";
+  tracker_.ClearTimer(state_transition_timer, "StateConnectingTimer");
 }
 
 
 bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
 
   std::vector<StreamConnect> *conn_streams = tracker_.GetConnStreams();
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
+
+  LOG(WARNING) << __func__  << ": conn_streams: " << conn_streams->size();
   uint8_t num_conn_streams = 0;
   if(conn_streams) {
      num_conn_streams = conn_streams->size();
   }
   UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
   AscsClient *ascs_client = strm_mgr_->GetAscsClient();
+
+  LOG(WARNING) << __func__  << ": audio_strms: " << audio_strms->size();
 
   switch (event) {
     case BAP_DISCONNECT_REQ_EVT: {
@@ -972,6 +1079,8 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       std::vector<AseReleaseOp> ase_ops;
       std::vector<StreamType> *disc_streams = tracker_.GetStreams();
 
+      LOG(WARNING) << __func__  << ": disc_streams: " << disc_streams->size();
+
       for (auto it = disc_streams->begin(); it != disc_streams->end(); it++) {
         StreamContext *context = contexts->FindOrAddByType(*it);
         if(context->connection_state == IntConnectState::ASCS_DISCOVERED) {
@@ -990,6 +1099,8 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
         }
       }
 
+      LOG(WARNING) << __func__  << ": ase_ops size: " << ase_ops.size();
+
       // send consolidated release command to ASCS client
       if(ase_ops.size()) {
         ascs_client->Release(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
@@ -1004,8 +1115,9 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       PacsClient *pacs_client = strm_mgr_->GetPacsClient();
       uint16_t pacs_client_id = strm_mgr_->GetPacsClientId();
 
+      LOG(WARNING) << __func__
+                   <<": pacs_state: " << static_cast<int>(pacs_state->state);
       if(pacs_state->state == ConnectionState::CONNECTED) {
-        LOG(WARNING) << __func__ << " connected";
         // now send the PACS discovery
         pacs_client->StartDiscovery(pacs_client_id, strm_mgr_->GetAddress());
       } else if(pacs_state->state == ConnectionState::DISCONNECTED) {
@@ -1237,6 +1349,11 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
     case CIS_GROUP_STATE_EVT: {
       tracker_.HandleCigStateEvent(event, p_data, &int_strm_trackers_);
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      tracker_.OnTimeout(p_data);
+    } break;
+
     default:
       LOG(WARNING) << __func__ << "unhandled event" << loghex(event);
       break;
@@ -1339,7 +1456,8 @@ void StreamTracker::StateConnected::OnExit() {
 }
 
 bool StreamTracker::StateConnected::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
   switch (event) {
     case BAP_DISCONNECT_REQ_EVT: {
       tracker_.HandleDisconnect(p_data, StreamTracker::kStateConnected);
@@ -1470,7 +1588,7 @@ void StreamTracker::StateStarting::OnEnter() {
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
   std::vector<StreamType> *start_streams = tracker_.GetStreams();
-  LOG(WARNING) << __func__  << " size " << start_streams->size();
+  LOG(WARNING) << __func__  << ": size: " << start_streams->size();
   StreamControlType control_type = tracker_.GetControlType();
 
   if(control_type != StreamControlType::Start) return;
@@ -1489,10 +1607,20 @@ void StreamTracker::StateStarting::OnEnter() {
                               context->codec_config, context->qos_config);
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
+
+  TimeoutReason reason = TimeoutReason::STATE_TRANSITION;
+  state_transition_timer = tracker_.SetTimer("StateStartingTimer",
+        &timeout, reason, ((start_streams->size()) *
+        (static_cast<uint64_t>(TimeoutVal::StartingTimeout))));
+  if (state_transition_timer == nullptr) {
+    LOG(ERROR) << __func__  << ": StateStarting: Alarm not allocated.";
+    return;
+  }
 }
 
 void StreamTracker::StateStarting::OnExit() {
-
+  LOG(INFO) << __func__ <<": StateStarting";
+  tracker_.ClearTimer(state_transition_timer, "StateStartingTimer");
 }
 
 bool StreamTracker::StateStarting::CheckAndUpdateStreamingState() {
@@ -1548,7 +1676,8 @@ bool StreamTracker::StateStarting::CheckAndUpdateStreamingState() {
 }
 
 bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
   switch (event) {
     case BAP_DISCONNECT_REQ_EVT: {
       tracker_.HandleDisconnect(p_data, StreamTracker::kStateStarting);
@@ -1785,6 +1914,11 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
         if(stream) stream->cis_state = data->state;
       }
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      tracker_.OnTimeout(p_data);
+    } break;
+
     default:
       LOG(WARNING) << __func__ << "unhandled event" << loghex(event);
       break;
@@ -1821,7 +1955,8 @@ void StreamTracker::StateStreaming::OnExit() {
 }
 
 bool StreamTracker::StateStreaming::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
 
   switch (event) {
     case BAP_DISCONNECT_REQ_EVT: {
@@ -1862,7 +1997,7 @@ void StreamTracker::StateStopping::OnEnter() {
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
   std::vector<StreamType> *stop_streams = tracker_.GetStreams();
-  LOG(WARNING) << __func__  << " size " << stop_streams->size();
+  LOG(WARNING) << __func__  << ": size: " << stop_streams->size();
   StreamControlType control_type = tracker_.GetControlType();
 
   if(control_type != StreamControlType::Stop) return;
@@ -1883,10 +2018,20 @@ void StreamTracker::StateStopping::OnEnter() {
     it++;
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
+
+  TimeoutReason reason = TimeoutReason::STATE_TRANSITION;
+  state_transition_timer = tracker_.SetTimer("StateStoppingTimer",
+                &timeout, reason, ((stop_streams->size()) *
+                (static_cast<uint64_t>(TimeoutVal::StoppingTimeout))));
+  if (state_transition_timer == nullptr) {
+    LOG(ERROR) << __func__  << ": StateStopping: Alarm not allocated.";
+    return;
+  }
 }
 
 void StreamTracker::StateStopping::OnExit() {
-
+  LOG(INFO) << __func__ <<": StateStopping";
+  tracker_.ClearTimer(state_transition_timer, "StateStoppingTimer");
 }
 
 bool StreamTracker::StateStopping::TerminateCis(UcastAudioStream *stream) {
@@ -1955,7 +2100,8 @@ bool StreamTracker::StateStopping::CheckAndUpdateStoppedState() {
 }
 
 bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
   switch (event) {
     case BAP_DISCONNECT_REQ_EVT:{
       tracker_.HandleDisconnect(p_data, StreamTracker::kStateStopping);
@@ -2091,6 +2237,11 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
         }
       }
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      tracker_.OnTimeout(p_data);
+    } break;
+
     default:
       LOG(WARNING) << __func__ << "unhandled event" << loghex(event);
       break;
@@ -2106,7 +2257,8 @@ bool StreamTracker::StateDisconnecting::TerminateGattConnection() {
   std::vector<UcastAudioStream *> idle_streams =
                                audio_strms->GetStreamsByStates(ids);
 
-  LOG(WARNING) << __func__ ;
+  LOG(WARNING) << __func__ <<" audio_strms size: " << audio_strms->size()
+                           <<" idle_streams size: " << idle_streams.size();
 
   if(!audio_strms->size() || audio_strms->size() == idle_streams.size()) {
 
@@ -2149,7 +2301,7 @@ void StreamTracker::StateDisconnecting::OnEnter() {
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
   std::vector<StreamType> *disc_streams = tracker_.GetStreams();
-  LOG(WARNING) << __func__  << " size " << disc_streams->size();
+  LOG(WARNING) << __func__  << ": size: " << disc_streams->size();
   StreamControlType control_type = tracker_.GetControlType();
 
   if(control_type != StreamControlType::Disconnect) {
@@ -2174,6 +2326,15 @@ void StreamTracker::StateDisconnecting::OnEnter() {
     it++;
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
+
+  TimeoutReason reason = TimeoutReason::STATE_TRANSITION;
+  state_transition_timer = tracker_.SetTimer("StateDisconnectingTimer",
+                    &timeout, reason, ((disc_streams->size()) *
+                    (static_cast<uint64_t>(TimeoutVal::DisconnectingTimeout))));
+  if (state_transition_timer == nullptr) {
+    LOG(ERROR) << __func__  << ": StateDisconnecting: Alarm not allocated.";
+    return;
+  }
 
   // check if there are no internal stream trackers, then update to
   // upper layer as completely disconnected
@@ -2358,12 +2519,14 @@ bool StreamTracker::StateDisconnecting::CheckAndUpdateDisconnectedState() {
 }
 
 void StreamTracker::StateDisconnecting::OnExit() {
-
+  LOG(INFO) << __func__ <<": StateDisconnecting";
+  tracker_.ClearTimer(state_transition_timer, "StateDisconnectingTimer");
 }
 
 bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
                                                      void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
   switch (event) {
     case PACS_CONNECTION_STATE_EVT: {
       PacsConnectionState *pacs_state =  (PacsConnectionState *) p_data;
@@ -2574,6 +2737,11 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
         CheckAndUpdateDisconnectedState();
       }
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      tracker_.OnTimeout(p_data);
+    } break;
+
     default:
       LOG(WARNING) << __func__ << "unhandled event" << loghex(event);
       break;
@@ -2581,14 +2749,13 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
   return true;
 }
 
-
 void StreamTracker::StateReconfiguring::OnEnter() {
   LOG(INFO) << "StreamTracker State: Reconfiguring";
   UcastClientCallbacks* callbacks = strm_mgr_->GetUclientCbacks();
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
   std::vector<StreamStateInfo> strms;
   std::vector<StreamReconfig> *reconfig_streams = tracker_.GetReconfStreams();
-  LOG(WARNING) << __func__  << " size " << reconfig_streams->size();
+  LOG(WARNING) << __func__  << ": size: " << reconfig_streams->size();
   StreamControlType control_type = tracker_.GetControlType();
 
   if(control_type != StreamControlType::Reconfig) return;
@@ -2612,14 +2779,25 @@ void StreamTracker::StateReconfiguring::OnEnter() {
     it++;
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
+
+  TimeoutReason reason = TimeoutReason::STATE_TRANSITION;
+  state_transition_timer = tracker_.SetTimer("StateReconfiguringTimer",
+            &timeout, reason, ((reconfig_streams->size()) *
+            (static_cast<uint64_t>(TimeoutVal::ReconfiguringTimeout))));
+  if (state_transition_timer == nullptr) {
+    LOG(ERROR) << __func__  << ": state_transition_timer: Alarm not allocated.";
+    return;
+  }
 }
 
 void StreamTracker::StateReconfiguring::OnExit() {
-
+  LOG(INFO) << __func__ <<": StateReconfiguring";
+  tracker_.ClearTimer(state_transition_timer, "StateReconfiguringTimer");
 }
 
 bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_data) {
-  LOG(ERROR) <<__func__  <<" state " <<tracker_.StateId() <<" " <<loghex(event);
+  LOG(ERROR) <<__func__  <<": state: " <<tracker_.StateId()
+                         <<", event: " <<loghex(event);
 
   std::vector<StreamReconfig> *reconf_streams = tracker_.GetReconfStreams();
   StreamContexts *contexts = strm_mgr_->GetStreamContexts();
@@ -2747,12 +2925,19 @@ bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_dat
     case CIS_GROUP_STATE_EVT: {
       tracker_.HandleCigStateEvent(event, p_data, &int_strm_trackers_);
     } break;
+
     case PACS_CONNECTION_STATE_EVT: {
       tracker_.HandlePacsConnectionEvent(p_data);
     } break;
+
     case ASCS_CONNECTION_STATE_EVT: {
       tracker_.HandleAscsConnectionEvent(p_data);
     } break;
+
+    case BAP_TIME_OUT_EVT: {
+      tracker_.OnTimeout(p_data);
+    } break;
+
     default:
       LOG(WARNING) << __func__ << "unhandled event" << loghex(event);
       break;

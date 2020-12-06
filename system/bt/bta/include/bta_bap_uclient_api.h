@@ -33,6 +33,7 @@
 #include "connected_iso_api.h"
 #include "btif_bap_uclient.h"
 #include "bta_ascs_client_api.h"
+#include "bta/bap/uclient_alarm.h"
 
 namespace bluetooth {
 namespace bap {
@@ -43,11 +44,12 @@ using bluetooth::bap::ascs::AscsClientCallbacks;
 using bluetooth::bap::cis::CisInterfaceCallbacks;
 using bluetooth::bap::ucast::StreamConnect;
 using bluetooth::bap::ucast::StreamType;
-
+using bluetooth::bap::alarm::BapAlarmCallbacks;
 
 class UcastClient : public PacsClientCallbacks,
                     public AscsClientCallbacks,
-                    public CisInterfaceCallbacks {
+                    public CisInterfaceCallbacks,
+                    public BapAlarmCallbacks {
  public:
   virtual ~UcastClient() = default;
 
