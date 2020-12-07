@@ -90,7 +90,8 @@ constexpr uint16_t SAMPLE_RATE_32K         = 0x1 << 3;
 constexpr uint16_t SAMPLE_RATE_441K        = 0x1 << 4;
 constexpr uint16_t SAMPLE_RATE_48K         = 0x1 << 5;
 
-constexpr uint8_t CODEC_ID_LC3 = 0x01;
+constexpr uint8_t OLD_CODEC_ID_LC3 = 0x01;
+constexpr uint8_t CODEC_ID_LC3     = 0x07;
 
 enum class ProfleOP {
   CONNECT,
@@ -1059,13 +1060,23 @@ class PacsClientImpl : public PacsClient {
     uint8_t num_pac_recs;
     STREAM_TO_UINT8(num_pac_recs, p);
     codec_type_t codec_id;
+    bool new_lc3_codec = false;
     uint8_t codec_cap_len;
     std::vector<uint8_t> codec_caps;
+
+    char lc3_id[PROPERTY_VALUE_MAX] = "true";
+    property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "true");
+    if(strncmp("true", lc3_id, 5)) {
+      new_lc3_codec = false;
+    } else {
+      new_lc3_codec = true;
+    }
 
     while(num_pac_recs--) {
       // read the complete record
       STREAM_TO_ARRAY(&codec_id, p, static_cast<int> (sizeof(codec_id)));
-      if(codec_id[0] == CODEC_ID_LC3) {
+      if ((!new_lc3_codec && codec_id[0] == OLD_CODEC_ID_LC3) ||
+          (new_lc3_codec && codec_id[0] == CODEC_ID_LC3)) {
         LOG(INFO) << __func__ << " LC3 codec ";
         codec_type = CodecIndex::CODEC_INDEX_SOURCE_LC3;
       }
