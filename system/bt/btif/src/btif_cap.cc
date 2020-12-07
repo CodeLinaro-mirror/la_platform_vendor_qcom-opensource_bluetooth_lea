@@ -1288,6 +1288,9 @@ bt_status_t BtifCapInitiator::Init(
   //init local capabilties
   init_local_capabilities();
 
+  // register CAP with AHIM
+  btif_register_cb();
+
   btif_tmap_init();
   bt_status_t status1 = btif_cap_initiator_execute_service(true);
   if (status1 == BT_STATUS_SUCCESS) {
@@ -3797,7 +3800,7 @@ uint32_t btif_cap_get_bitrate() {
     return bitrate;
 }
 
-uint32_t btif_cap_get_octets() {
+uint32_t btif_cap_get_octets(uint32_t bit_rate) {
     uint32_t octets = 0;
     //UpdateOctsPerFrame(&current_media_config, 155);
     octets = GetOctsPerFrame(&current_media_config);

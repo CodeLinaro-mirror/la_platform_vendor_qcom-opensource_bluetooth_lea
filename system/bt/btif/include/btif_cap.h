@@ -239,7 +239,7 @@ bool btif_cap_is_active();
 uint16_t btif_cap_get_sample_rate();
 uint8_t btif_cap_get_ch_mode();
 uint32_t btif_cap_get_bitrate();
-uint32_t btif_cap_get_octets();
+uint32_t btif_cap_get_octets(uint32_t bit_rate);
 uint16_t btif_cap_get_framelength();
 uint8_t btif_cap_get_ch_count();
 #endif /* BTIF_CAP_H */

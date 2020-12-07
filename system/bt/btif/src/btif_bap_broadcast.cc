@@ -175,7 +175,7 @@ static void btif_report_audio_config(int adv_id,
                                  btav_a2dp_codec_config_t codec_config);
 static void btif_report_setup_big(int setup, int adv_id, int big_handle, int num_bises);
 static void btif_bap_process_request(tA2DP_CTRL_CMD cmd);
-
+static void btif_broadcast_process_hidl_event(tA2DP_CTRL_CMD cmd);
 static void btif_bap_ba_signal_session_ready() {
   std::unique_lock<std::mutex> guard(session_wait_);
   if(!mSession_wait) {
@@ -737,6 +737,18 @@ bool BtifBapBroadcastStateMachine::StateStreaming::ProcessEvent(uint32_t event,
   return true;
 }
 
+static btif_ahim_client_callbacks_t sAhimBroadcastCallbacks = {
+  2, // mode
+  btif_broadcast_process_hidl_event,
+  btif_bap_broadcast_get_sample_rate,
+  btif_bap_broadcast_get_ch_mode,
+  btif_bap_broadcast_get_bitrate,
+  btif_bap_broadcast_get_mtu,
+  btif_bap_broadcast_get_framelength,
+  btif_bap_broadcast_get_ch_count,
+  btif_bap_broadcast_is_simulcast_enabled
+};
+
 bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
                               int max_broadcast,
                               btav_a2dp_codec_config_t codec_config,int mode) {
@@ -774,6 +786,9 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
       BTIF_TRACE_IMP("[bapbroadcast]%s: encryption_key[%d] = %d",__func__,i,encryption_key[i]);
     }
   }
+#if AHIM_ENABLED
+  reg_cb_with_ahim(BROADCAST, &sAhimBroadcastCallbacks);
+#endif
   return BT_STATUS_SUCCESS;
 }
 
@@ -1345,6 +1360,10 @@ void btif_bap_ba_dispatch_sm_event(btif_bap_broadcast_sm_event_t event, void* p_
   BTIF_TRACE_DEBUG("%s: event %d sent", __FUNCTION__, event);
 }
 
+void btif_broadcast_process_hidl_event(tA2DP_CTRL_CMD cmd) {
+  btif_bap_ba_dispatch_sm_event(BTIF_BAP_BROADCAST_PROCESS_HIDL_REQ_EVT,
+                                                (char*)&cmd, sizeof(cmd));
+}
 bool btif_bap_broadcast_is_active() {
   BTIF_TRACE_DEBUG("[BapBroadcast]:%s",__func__);
   if (btif_bap_bms.BroadcastActive()) {

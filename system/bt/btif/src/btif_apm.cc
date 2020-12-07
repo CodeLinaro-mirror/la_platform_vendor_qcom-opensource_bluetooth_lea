@@ -96,7 +96,7 @@ static void btif_update_active_device(uint16_t audio_type, char* param) {
   } else if(active_device_profile[audio_type].profile == BROADCAST_LE) {
     btif_ahim_update_current_profile(BROADCAST);
   } else {
-    btif_ahim_update_current_profile(CAP);
+    btif_ahim_update_current_profile(AUDIO_GROUP_MGR);
   }
 }
 
