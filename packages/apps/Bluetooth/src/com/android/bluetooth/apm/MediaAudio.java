@@ -139,10 +139,18 @@ public class MediaAudio {
     }
 
     public boolean connect(BluetoothDevice device) {
-        return connect (device, false);
+        return connect (device, false, false);
     }
 
     public boolean connect(BluetoothDevice device, boolean allProfile) {
+        return connect (device, allProfile, false);
+    }
+
+    public boolean autoConnect(BluetoothDevice device) {
+        return connect(device, false, true);
+    }
+
+    private boolean connect(BluetoothDevice device, boolean allProfile, boolean autoConnect) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
 
         Log.e(TAG, "Connecting: " + device);
@@ -182,7 +190,12 @@ public class MediaAudio {
             StreamAudioService service = StreamAudioService.getStreamAudioService();
             if(service != null) {
                 /* handle common conect of call and media audio */
-                service.connectLeStream(device, ApmConst.AudioProfiles.BAP_MEDIA);
+                BluetoothDevice groupDevice = device;
+                if(autoConnect) {
+                    groupDevice = service.getDeviceGroup(device);
+                    Log.i(TAG, "Auto Connect Request. Connecting group: " + groupDevice);
+                }
+                service.connectLeStream(groupDevice, ApmConst.AudioProfiles.BAP_MEDIA);
             }
         }
         return true;

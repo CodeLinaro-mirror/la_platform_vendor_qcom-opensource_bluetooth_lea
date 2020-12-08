@@ -32,6 +32,7 @@ package com.android.bluetooth.apm;
 public class ApmConst {
 
     private static boolean leAudioEnabled = true;
+    public static final String groupAddress = "9E:8B:00:00:00";
 
     public static boolean getLeAudioEnabled() {
         return leAudioEnabled;
