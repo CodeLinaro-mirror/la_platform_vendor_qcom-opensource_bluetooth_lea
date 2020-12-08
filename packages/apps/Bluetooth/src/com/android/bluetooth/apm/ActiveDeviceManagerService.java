@@ -667,6 +667,9 @@ public class ActiveDeviceManagerService {
                 synchronized (this) {
                     mState = mDeactivating;
                 }
+                if (mPrevState == mBroadcasting) {
+                    mPrevState = mIdle;
+                }
                 Target.Device = null;
                 Target.Profile = Current.Profile;
                 mTargetSHO.copy(mSHOQueue);
