@@ -1254,7 +1254,12 @@ final class CapStateMachine extends StateMachine {
 
     BluetoothDevice getPeerDevice() {
         BluetoothDevice d = null;
-        Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(mSetId).iterator();
+        List<BluetoothDevice> members = mCapService.getCsipManager().getSetMembers(mSetId);
+        if (members == null) {
+            Log.d(TAG, "No set member found");
+            return d;
+        }
+        Iterator<BluetoothDevice> i = members.iterator();
         if (i != null) {
             while (i.hasNext()) {
                 d = i.next();
