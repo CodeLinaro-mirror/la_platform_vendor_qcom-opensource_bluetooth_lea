@@ -408,7 +408,12 @@ public class CapService extends ProfileService {
             Log.d(TAG, "Connect request for group");
             byte[] addrByte = Utils.getByteAddress(device);
             int set_id = addrByte[5];
-            Iterator<BluetoothDevice> members = mCsipManager.getSetMembers(set_id).iterator();
+            List<BluetoothDevice> d = mCsipManager.getSetMembers(set_id);
+            if (d == null) {
+                Log.d(TAG, "No set member found");
+                return false;
+            }
+            Iterator<BluetoothDevice> members = d.iterator();
             if (members != null) {
                 while (members.hasNext()) {
                     BluetoothDevice addr = members.next();
@@ -498,7 +503,12 @@ public class CapService extends ProfileService {
             Log.d(TAG, "Disonnect request for group");
             byte[] addrByte = Utils.getByteAddress(device);
             int set_id = addrByte[5];
-            Iterator<BluetoothDevice> members = mCsipManager.getSetMembers(set_id).iterator();
+            List<BluetoothDevice> d = mCsipManager.getSetMembers(set_id);
+            if (d == null) {
+                Log.d(TAG, "No set member found");
+                return false;
+            }
+            Iterator<BluetoothDevice> members = d.iterator();
             if (members != null) {
                 while (members.hasNext()) {
                     BluetoothDevice addr = members.next();
