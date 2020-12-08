@@ -163,7 +163,7 @@ public class CsipService extends ProfileService {
                 "CsipNativeInterface cannot be null when CsipService starts");
 
         mAdapterService = Objects.requireNonNull(AdapterService.getAdapterService(),
-                "AdapterService cannot be null when A2dpService starts");
+                "AdapterService cannot be null when CsipService starts");
 
         mCsipScanner = new CsipScanner(this);
 
@@ -769,6 +769,11 @@ public class CsipService extends ProfileService {
                     + ", mPublicAddr = " + mPublicAddr);
         }
 
+        if (mAdapterService == null) {
+            Log.e(TAG, "AdapterService instance is NULL. Return.");
+            return INVALID_SET_ID;
+        }
+
         BluetoothDevice setDevice = null;
         if (mPublicAddr && mAdapterService.isIgnoreDevice(device)) {
             setDevice = mAdapterService.getIdentityAddress(device);
@@ -980,6 +985,11 @@ public class CsipService extends ProfileService {
     /* Callback received from CSIP native layer when undiscovered set member is connected */
     protected void onNewSetMemberFound (int setId, BluetoothDevice device) {
         Log.d(TAG, "onNewSetMemberFound: setId = " + setId + ", Device = " + device);
+
+        if (mAdapterService == null) {
+            Log.e(TAG, "AdapterService instance is NULL. Return.");
+            return;
+        }
 
         if (mAdapterService.isIgnoreDevice(device)) {
             device = mAdapterService.getIdentityAddress(device);
