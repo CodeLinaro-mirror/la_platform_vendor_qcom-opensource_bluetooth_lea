@@ -243,6 +243,16 @@ void reverseCode(uint8_t *array) {
   }
 }
 
+bool isUnencrypted(uint8_t *array) {
+  uint8_t *p_array = array;
+  for (int i = 0; i < 16; i++) {
+    if (p_array[i] != 0x00) {
+      return false;
+    }
+  }
+  BTIF_TRACE_DEBUG("[BapBroadcast]: isUnencrypted is true");
+  return true;
+}
 class BtifBapBroadcaster;
 
 class BtifBapBroadcastStateMachine : public bluetooth::common::StateMachine{
@@ -752,6 +762,9 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
     btif_bap_ba_generate_enc_key_local(OCTET16_LEN);
   } else {
     reverseCode(encryption_key.data());
+    if (isUnencrypted(encryption_key.data())) {
+      mEncryptionEnabled = false;
+    }
     for (int i = 0; i < OCTET16_LEN; i++) {
       BTIF_TRACE_IMP("[bapbroadcast]%s: encryption_key[%d] = %d",__func__,i,encryption_key[i]);
     }
@@ -1575,10 +1588,10 @@ static bt_status_t config_codec(uint8_t adv_handle, btav_a2dp_codec_config_t cod
 static bt_status_t set_encryption(bool enabled, uint8_t enc_length) {
   BTIF_TRACE_DEBUG("[BapBroadcast]:%s: length %d", __func__, enc_length);
   mEncryptionEnabled = enabled;
-  if (!mEncryptionEnabled) {
+  /*if (!mEncryptionEnabled) {
     btif_config_remove("Adapter", "BAP_BA_ENC_KEY");
     return BT_STATUS_SUCCESS;
-  }
+  }*/
   return btif_bap_bms.SetEncryption(enc_length);
 }
 
