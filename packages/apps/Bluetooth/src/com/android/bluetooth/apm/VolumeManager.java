@@ -126,6 +126,7 @@ public class VolumeManager {
         if(ApmConst.AudioProfiles.AVRCP == mMedia.mProfile) {
             Avrcp_ext mAvrcp = Avrcp_ext.get();
             if(mAvrcp != null) {
+                Log.i (TAG, "setMediaAbsoluteVolume: Updating new volume to AVRCP: " + volume);
                 mAvrcp.setAbsoluteVolume(volume);
             }
         } else if(ApmConst.AudioProfiles.VCP == mMedia.mProfile) {
@@ -188,19 +189,28 @@ public class VolumeManager {
                 mDeviceVolume.mSupportAbsoluteVolume = isAbsSupported;
                 mMediaAudio.getAudioManager().avrcpSupportsAbsoluteVolume (
                         device.getAddress(), isAbsSupported);
+
+                Log.i(TAG, "ActiveDeviceChange: Profile: " + mProfile + ". New Volume: " + mDeviceVolume.mVolume);
+                setMediaAbsoluteVolume(mDeviceVolume.mVolume);
             }
         }
     }
 
     /*Should be called by AVRCP and VCP after every active device change*/
     public void setAbsoluteVolumeSupport(BluetoothDevice device, boolean isSupported) {
+        Log.i(TAG, "setAbsoluteVolumeSupport device " + device);
         if(device == null)
             return;
 
-        if(device == mMedia.mDevice) {
+        if(device.equals(mMedia.mDevice)) {
             mMedia.mSupportAbsoluteVolume = isSupported;
             mMediaAudio.getAudioManager().avrcpSupportsAbsoluteVolume (
                     device.getAddress(), isSupported);
+
+            if(mMedia.mProfile == ApmConst.AudioProfiles.NONE) {
+                mMedia.mProfile = dpm.getProfile(device, ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL);
+                Log.i(TAG, "setAbsoluteVolumeSupport: Profile: " + mMedia.mProfile);
+            }
         }
         AbsVolumeSupport.put(device.getAddress(), isSupported);
     }
