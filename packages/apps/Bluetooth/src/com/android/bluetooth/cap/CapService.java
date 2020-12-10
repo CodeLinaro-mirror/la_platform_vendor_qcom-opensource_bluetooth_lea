@@ -879,6 +879,30 @@ public class CapService extends ProfileService {
         return isConnected;
     }
 
+    public void removePeersFromBgWl(BluetoothDevice device, int setid) {
+        synchronized (mStateMachines) {
+            BluetoothDevice d = null;
+            List<BluetoothDevice> members = mCsipManager.getSetMembers(setid);
+            if (members == null) {
+                Log.d(TAG, "No set member found");
+                return;
+            }
+            Iterator<BluetoothDevice> i = members.iterator();
+            if (i != null) {
+                while (i.hasNext()) {
+                    d = i.next();
+                    if (!(Objects.equals(d, device))) {
+                        Log.d(TAG, "Device: " + d);
+                        CapStateMachine sm = mStateMachines.get(d);
+                        if (sm == null) {
+                            return;
+                        }
+                        sm.removeDevicefromBgWL();
+                    }
+                }
+            }
+        }
+    }
     public boolean isCapPlaying(BluetoothDevice device) {
         enforceCallingOrSelfPermission(BLUETOOTH_PERM, "Need BLUETOOTH permission");
         if (DBG) {

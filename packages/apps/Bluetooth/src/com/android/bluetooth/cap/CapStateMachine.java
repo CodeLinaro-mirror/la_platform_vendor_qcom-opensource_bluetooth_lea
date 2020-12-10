@@ -87,6 +87,7 @@ final class CapStateMachine extends StateMachine {
     private static final int CSIP_LOCK_TIMEOUT = 401;
 
     static final int GATT_CONNECTION_TIMEOUT_MS = 30000;
+    static final int GATT_PEER_CONN_TIMEOUT = 8;
     @VisibleForTesting
     static int sConnectTimeoutMs = 30000;        // 30s
     static int sCsipLockReleaseTimeoutMs = 5000;  //TODO
@@ -127,6 +128,7 @@ final class CapStateMachine extends StateMachine {
     private int mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
     private boolean mDeviceLocked = false;
     private boolean mCsipLockRequested = false;
+    private boolean mIsDeviceWhitelisted = false;
     private int mSetId;
 
     CapStateMachine(BluetoothDevice device, CapService capService,
@@ -153,6 +155,7 @@ final class CapStateMachine extends StateMachine {
         mDeviceLocked = false;
         IsDisconnectRequested = false;
         IsReconfigRequested = false;
+        mIsDeviceWhitelisted = false;
         setInitialState(mDisconnected);
         mSetId = -1;
         if (mBluetoothGatt != null) {
@@ -200,10 +203,14 @@ final class CapStateMachine extends StateMachine {
                 Message m = obtainMessage(GATT_CONNECTION_STATE_CHANGED);
                 m.obj = newState;
                 sendMessage(m);
+            } else if (status == GATT_PEER_CONN_TIMEOUT) {
+                BluetoothDevice target = gatt.getDevice();
+                Log.i(TAG, "[CAP] remote side disconnection, for device add in BG WL: " +target);
+                mBluetoothGatt.close();
+                mBluetoothGatt = target.connectGatt(mCapService, true, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7);
+                mIsDeviceWhitelisted = true;
             } else {
                 Log.i(TAG, "[CAP] Failed to connect GATT server.");
-                mBluetoothGatt.close();
-                mBluetoothGatt = null;
             }
         }
     };
@@ -255,19 +262,25 @@ final class CapStateMachine extends StateMachine {
                     Log.i(TAG, "Device is already UNLOCKED, Go for CSIP Disconnect " + mDevice);
                     mCapService.getCsipManager().disconnectCsip(mDevice);
                 } else {
-                    if (mBluetoothGatt != null) {
-                        mBluetoothGatt.disconnect();
+                    if (mBluetoothGatt != null && !mIsDeviceWhitelisted) {
+                        Log.d(TAG, "remove other devices from BG WL");
+                        mCapService.removePeersFromBgWl(mDevice, mSetId);
                         Log.i(TAG, "Go for GATT Disconnect " + mDevice);
+                        mBluetoothGatt.disconnect();
                     } else {
-                        Log.d(TAG, "mBluetoothGatt is NULL ");
+                        Log.d(TAG, "mBluetoothGatt is NULL or device is in BG WL ");
                         if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
                             Log.d(TAG, "Peer device is already connected, not last member ");
                             service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
                         } else {
                             Log.d(TAG, "Last member to disconnect");
+                            if (!mIsDeviceWhitelisted) {
+                                mCapService.removePeersFromBgWl(mDevice, mSetId);
+                                Log.d(TAG, "remove other devices from BG WL");
+                            }
                             service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, true);
                         }
-                        //assuming disconneted state we are moving hence update CapDevice hash map
+                        //assuming disconnected state we are moving hence update CapDevice hash map
                         mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
                     }
                 }
@@ -318,6 +331,7 @@ final class CapStateMachine extends StateMachine {
                     int st = (int)message.obj;
                     if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
+                        mIsDeviceWhitelisted = false;
                         StreamAudioService service = StreamAudioService.getStreamAudioService();
                         if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
                             Log.d(TAG, "Peer device is already connected, not last member ");
@@ -328,6 +342,16 @@ final class CapStateMachine extends StateMachine {
                         }
                         //assuming disconneted state we are moving hence update CapDevice hash map
                         mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
+                        mBluetoothGatt.close();
+                    } else if (st == BluetoothProfile.STATE_CONNECTED) {
+                        mIsDeviceWhitelisted = false;
+                        Log.d(TAG, "GATT connected from background, go for profile connection");
+                        if (!mCapNativeInterface.connectCap(mDevice, mCurrentContextType, mProfileType, mPreferredContext)) {
+                            Log.e(TAG, "Disconnected: error connecting to " + mDevice);
+                            break;
+                        }
+                        transitionTo(mConnecting);
+                        break;
                     }
                 } break;
 
@@ -494,6 +518,7 @@ final class CapStateMachine extends StateMachine {
                     removeMessages(GATT_CONNECTION_TIMEOUT);
                     int st = (int)message.obj;
                     if (st == BluetoothProfile.STATE_CONNECTED) {
+                        mIsDeviceWhitelisted = false;
                         Log.d(TAG, "GATT connected, go for connect");
                         if (!mCapNativeInterface.connectCap(mDevice, mCurrentContextType, mProfileType, mPreferredContext)) {
                             Log.e(TAG, "Disconnected: error connecting to " + mDevice);
@@ -501,6 +526,7 @@ final class CapStateMachine extends StateMachine {
                         }
                     } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
+                        mIsDeviceWhitelisted = false;
                         StreamAudioService service = StreamAudioService.getStreamAudioService();
                         service.onConnectionStateChange(mDevice, mMusicConnectionState, CONTEXT_TYPE_MUSIC, false);
                         transitionTo(mDisconnected);
@@ -517,6 +543,15 @@ final class CapStateMachine extends StateMachine {
 
                 case GATT_CONNECTION_TIMEOUT: {
                     Log.d(TAG, "GATT connection Timeout");
+                    if (mCapService.isPeerDeviceConnected(mDevice, mSetId)) {
+                        Log.d(TAG, "Peer device is connected, add to BG WL");
+                        mIsDeviceWhitelisted = true;
+                        mBluetoothGatt.close();
+                        mBluetoothGatt = mDevice.connectGatt(mCapService, true, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7);
+                    } else {
+                        Log.d(TAG, "No member is in connected state, do not add in BG WL");
+                        mIsDeviceWhitelisted = false;
+                    }
                     transitionTo(mDisconnected);
                     break;
                 }
@@ -844,6 +879,7 @@ final class CapStateMachine extends StateMachine {
 
                 case DISCONNECT: {//disconnect request goes individual
                     IsDisconnectRequested = true;
+                    mIsDeviceWhitelisted = false;
                     mContextTypeToDisconnect = (int)message.obj;
                     //check if disconnect is for individual context type
                     Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
@@ -1063,6 +1099,7 @@ final class CapStateMachine extends StateMachine {
 
                 case DISCONNECT: {//disconnect request goes individual
                     IsDisconnectRequested = true;
+                    mIsDeviceWhitelisted = false;
                     mContextTypeToDisconnect = (int)message.obj;
                     //check if disconnect is for individual context type
                     Log.i(TAG, "Disconnecting " + contextTypeToString(mContextTypeToDisconnect) +  " from " + mDevice);
@@ -1270,6 +1307,14 @@ final class CapStateMachine extends StateMachine {
             }
         }
         return d;
+    }
+
+    void removeDevicefromBgWL() {
+        Log.d(TAG, "remove device from BG WL");
+        if (mBluetoothGatt != null && mIsDeviceWhitelisted) {
+            mIsDeviceWhitelisted = false;
+            mBluetoothGatt.disconnect();
+        }
     }
 
     boolean isConnected() {

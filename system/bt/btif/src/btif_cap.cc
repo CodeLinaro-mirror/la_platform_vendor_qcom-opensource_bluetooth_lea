@@ -2592,7 +2592,6 @@ static void btif_cap_initiator_group_procedure_timer_timeout(void *data) {
   BTIF_TRACE_DEBUG("%s: size of set members %d", __func__, (cset_info.set_members).size());
   if ((cset_info.set_members).size() > 0) {
     for (itr =(cset_info.set_members).begin(); itr != (cset_info.set_members).end(); itr++) {
-      BTIF_TRACE_DEBUG("%s: saini", __func__);
       //BTIF_TRACE_DEBUG("%s: address = %s", __func__, itr->ToString().c_str());
       BtifCapPeer* peer = btif_cap_initiator.FindPeer(*itr);
       if ((peer == nullptr) || (peer != nullptr && !peer->IsStreaming())) {
@@ -3006,6 +3005,8 @@ bool btif_cap_request_csip_unlock(uint8_t setId) {
 
 void btif_cap_stream_start(void) {
   LOG_INFO(LOG_TAG, "%s", __func__);
+  if (!btif_cap_initiator.Enabled())
+    return;
   bool ret = false;
   if (false/*btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)*/) {
     ret = btif_cap_request_csip_lock(btif_cap_initiator.MusicActiveCSetId());
@@ -3093,6 +3094,8 @@ void btif_cap_stream_stop(void) {
 
 void btif_cap_stream_suspend(void) {
   LOG_INFO(LOG_TAG, "%s", __func__);
+  if (!btif_cap_initiator.Enabled())
+    return;
   bool ret = false;
   if (false /*btif_cap_initiator.IsCsipRegistered() && (btif_cap_initiator.MusicActiveCSetId() != INVALID_SET_ID)*/) {
     ret = btif_cap_request_csip_lock(btif_cap_initiator.MusicActiveCSetId());
@@ -3350,7 +3353,6 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
       BTIF_TRACE_DEBUG("%s: Filled ASCS config", __func__);
     }
     //codec_qos_config.qos_config = qos_configs;
-    BTIF_TRACE_DEBUG("%s: saini", __func__);
     peer->set_peer_qos_config(codec_qos_config.qos_config);
     print_qos_parameters(codec_qos_config.qos_config);
     peer->set_peer_codec_qos_config(codec_qos_config);
