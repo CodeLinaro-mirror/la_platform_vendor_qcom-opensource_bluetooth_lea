@@ -336,6 +336,7 @@ final class BassClientStateMachine extends StateMachine {
         if (mBluetoothGatt != null) {
             log("disconnect gatt");
             mBluetoothGatt.disconnect();
+            mBluetoothGatt.close();
         }
         mPendingOperation = -1;
         mPendingSourceId = -1;
@@ -906,9 +907,12 @@ final class BassClientStateMachine extends StateMachine {
                    log( "Attempting to start service discovery:" +
                    mBluetoothGatt.discoverServices());
                } else {
-                   // Reject the connection and stay in Disconnected state itself
-                   Log.w(TAG, "Bassclient Connect request rejected: " + mDevice);
-                   mBluetoothGatt.disconnect();
+                   if (mBluetoothGatt != null) {
+                       // Reject the connection
+                      Log.w(TAG, "Bassclient Connect request rejected: " + mDevice);
+                      mBluetoothGatt.disconnect();
+                      mBluetoothGatt.close();
+                   }
                }
            } else if (newState == BluetoothProfile.STATE_DISCONNECTED &&
                       getConnectionState() != BluetoothProfile.STATE_DISCONNECTED) {
@@ -1591,7 +1595,15 @@ final class BassClientStateMachine extends StateMachine {
                     log("Disconnecting from " + mDevice);
                     if (mBluetoothGatt != null) {
                         mBluetoothGatt.disconnect();
-                        transitionTo(mDisconnecting);
+                        mBluetoothGatt.close();
+                        //transitionTo(mDisconnecting);
+                        cancelActiveSync(null);
+                        //Trigger the CSip disconnection, dont worry about pass/failure
+                        if (mCsipConnected && mSetCoordinator != null) {
+                             mSetCoordinator.disconnect(mService.mCsipAppId, mDevice);
+                             mCsipConnected = false;
+                        }
+                        transitionTo(mDisconnected);
                     } else {
                         log("mBluetoothGatt is null");
                     }
