@@ -234,12 +234,19 @@ final class BassClientStateMachine extends StateMachine {
     public int AUTO = 1;
     public int USER = 2;
 
+    //types of operation for Select source to determine
+    //if psync achieved on behalf of single device or multiple devices
+    public int GROUP_OP = 1;
+    public int NON_GROUP_OP = 0;
+
     //Psync and PAST interfaces
     private PeriodicAdvertisingManager mPeriodicAdvManager;
     private static UUID BASIC_AUDIO_UUID = UUID.fromString("00008FDC-0000-1000-8000-00805F9B34FB");
     private boolean mAutoAssist = false;
     private boolean mNoReverse = false;
     private boolean mAutoTriggerred = false;
+    private boolean mSyncingOnBehalfOfGroup = false;
+    private boolean mNoStopScanOffload = false;
 
     //CSET interfaces
     ///*_CSIP
@@ -449,8 +456,8 @@ final class BassClientStateMachine extends StateMachine {
         return ret;
     }
 
-    public boolean selectBroadcastSource (ScanResult scanRes, boolean autoTriggerred) {
-        Log.i(TAG, "selectBroadcastSource for ");
+    public boolean selectBroadcastSource (ScanResult scanRes, boolean groupOp, boolean autoTriggerred) {
+        Log.i(TAG, "selectBroadcastSource for " + "isGroupOp:" + groupOp);
         Log.i(TAG, "ScanResult " + scanRes);
 
         if (isLocalBroadcastSource(scanRes.getDevice()) != true) {
@@ -459,16 +466,22 @@ final class BassClientStateMachine extends StateMachine {
             mPASyncRetryCounter = 1;
             //Cache Scan res for Retrys
             mScanRes = scanRes;
-
+            /*This is an override case
+              if Previous sync is still active, cancel It
+              But dont stop the Scan offload as we still trying to assist remote*/
+            mNoStopScanOffload = true;
             cancelActiveSync(null);
             mService.getBassUtils().leScanControl(true);
             try {
                mPeriodicAdvManager.registerSync(scanRes, 0,
                                             PSYNC_TIMEOUT, mPeriodicAdvCallback);
+               mSyncingOnBehalfOfGroup = groupOp;
             } catch (IllegalArgumentException ex) {
                 Log.w(TAG, "registerSync:IllegalArguementException");
                 mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                     BleBroadcastAudioScanAssistCallback.BASS_STATUS_INVALID_SOURCE_SELECTED);
+                mService.stopScanOffloadInternal(mDevice, false);
+                return false;
             }
             //updating mainly for Address type here
             mService.updatePAResultsMap(scanRes.getDevice(), scanRes.getAddressType(),
@@ -487,6 +500,7 @@ final class BassClientStateMachine extends StateMachine {
                 Log.e(TAG, "colocated source handle unavailable OR not in streaming");
                 mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                     BleBroadcastAudioScanAssistCallback.BASS_STATUS_COLOCATED_SRC_UNAVAILABLE);
+                mService.stopScanOffloadInternal(mDevice, false);
                 return false;
             }
             String colocatedAddress = null;
@@ -502,6 +516,7 @@ final class BassClientStateMachine extends StateMachine {
                 log("colocatedAddress is null");
                 mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                     BleBroadcastAudioScanAssistCallback.BASS_STATUS_COLOCATED_SRC_UNAVAILABLE);
+                mService.stopScanOffloadInternal(mDevice, false);
                 return false;
             }
             BluetoothDevice colocatedSrcDevice =
@@ -546,9 +561,12 @@ final class BassClientStateMachine extends StateMachine {
             }
             mService.clearPAResults(activeSyncedSrc);
             mService.setActiveSyncedSource(mDevice, null);
-            //trigger scan stop here
-            //mService.stopScanOffloadInternal(mDevice, false);
+            if (mNoStopScanOffload != true) {
+                //trigger scan stop here
+                mService.stopScanOffloadInternal(mDevice, false);
+            }
         }
+        mNoStopScanOffload = false;
     }
 
     /* Internal periodc Advertising manager callback
@@ -578,6 +596,7 @@ final class BassClientStateMachine extends StateMachine {
                        if (mAutoTriggerred == false) {
                            mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                                 BleBroadcastAudioScanAssistCallback.BASS_STATUS_SOURCE_UNAVAILABLE);
+                           mService.stopScanOffloadInternal(mDevice, false);
                        }
                     mAutoTriggerred = false;
                 }
@@ -658,12 +677,17 @@ final class BassClientStateMachine extends StateMachine {
             srcInfo.getMetadataSyncState() == BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_NO_PAST) {
            //Cancel the existing sync and Invalidate the sync handle
            if (isAddedBroadcastSourceIsLocal(srcInfo.getSourceDevice()) == false) {
-               log("Unregister sync as It is non colocated");
-               cancelActiveSync(srcInfo.getSourceDevice());
+               if (mSyncingOnBehalfOfGroup == false) {
+                   //Cancel the Sync only If it is NOT syced on behalf of group.
+                   //group based sync will be kept active PSYNC_ACTIVE_TIMEOUT seconds so that
+                   //all group members can get back in sync
+                   log("Unregister sync as It is non colocated");
+                   cancelActiveSync(srcInfo.getSourceDevice());
+               }
            } else {
                mService.clearPAResults(srcInfo.getSourceDevice());
                //trigger scan stop here
-               //mService.stopScanOffloadInternal(mDevice, false);
+               mService.stopScanOffloadInternal(mDevice, false);
            }
        }
    }
@@ -1620,7 +1644,8 @@ final class BassClientStateMachine extends StateMachine {
                 case SELECT_BCAST_SOURCE:
                     ScanResult scanRes = (ScanResult)message.obj;
                     boolean auto = ((int) message.arg1) == AUTO;
-                    selectBroadcastSource(scanRes, auto);
+                    boolean isGroupOp = ((int) message.arg2) == GROUP_OP;
+                    selectBroadcastSource(scanRes, isGroupOp, auto);
                     break;
                 case ADD_BCAST_SOURCE:
                     srcInfo = (BleBroadcastSourceInfo)message.obj;
@@ -1754,6 +1779,8 @@ final class BassClientStateMachine extends StateMachine {
                 if (status != 0) {
                     sourceId = INVALID_SRC_ID;
                     cancelActiveSync(null);
+                    //stop Scan offload for colocated case
+                    mService.stopScanOffloadInternal(mDevice, false);
                 }
                 mService.sendAddBroadcastSourceCallback(mDevice, sourceId, status);
                 break;

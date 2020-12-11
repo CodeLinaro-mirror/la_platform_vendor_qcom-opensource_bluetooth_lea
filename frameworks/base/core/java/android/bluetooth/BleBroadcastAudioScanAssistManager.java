@@ -170,17 +170,17 @@ public final class BleBroadcastAudioScanAssistManager {
 
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             log(TAG, "BassService connected");
-            onBluetoothScanOffloaderStateChaned(true, proxy);
+            onBluetoothScanOffloaderStateChanged(true, proxy);
 
         }
 
         public void onServiceDisconnected(int profile) {
             log(TAG, "BassService disconnected");
-            onBluetoothScanOffloaderStateChaned(false, null);
+            onBluetoothScanOffloaderStateChanged(false, null);
         }
     }
 
-    private void onBluetoothScanOffloaderStateChaned(boolean on, BluetoothProfile proxy) {
+    private void onBluetoothScanOffloaderStateChanged(boolean on, BluetoothProfile proxy) {
         if (on) {
             mBluetoothScanOffloader = (BluetoothScanOffloader) proxy;
             mBluetoothScanOffloader.registerAppCallback(mBluetoothDevice, mAppCallback);
@@ -204,6 +204,9 @@ public final class BleBroadcastAudioScanAssistManager {
     /*finalize method to cleanup*/
     protected void finalize() {
         log(TAG, "finalize()");
+        if (mBluetoothScanOffloader != null) {
+            mBluetoothScanOffloader.unregisterAppCallback(mBluetoothDevice, mAppCallback);
+        }
     }
 
     /**
@@ -300,8 +303,7 @@ public final class BleBroadcastAudioScanAssistManager {
         }
         log(TAG, "selectBroadcastSource: " + scanRes);
         if (mBluetoothScanOffloader != null) {
-            mBluetoothScanOffloader.startScanOffload(mBluetoothDevice, isGroupOp);
-            return mBluetoothScanOffloader.selectBroadcastSource(mBluetoothDevice, scanRes);
+            return mBluetoothScanOffloader.selectBroadcastSource(mBluetoothDevice, scanRes, isGroupOp);
         } else {
             Log.e(TAG, "selectBroadcastSource: mBluetoothScanOffloader is null");
         }
@@ -313,10 +315,15 @@ public final class BleBroadcastAudioScanAssistManager {
         boolean ret = true;
         List<BleBroadcastSourceInfo> currentSourceInfos =
             mBluetoothScanOffloader.getAllBroadcastSourceInformation(mBluetoothDevice);
-        for (int i=0; i<currentSourceInfos.size(); i++) {
-            if (srcInfo.matches(currentSourceInfos.get(i))) {
-                ret = false;
-                break;
+        if (currentSourceInfos == null) {
+            Log.e(TAG, "no source info details for remote");
+            ret = false;
+        } else {
+            for (int i=0; i<currentSourceInfos.size(); i++) {
+                if (srcInfo.matches(currentSourceInfos.get(i))) {
+                    ret = false;
+                    break;
+                }
             }
         }
 
@@ -325,10 +332,19 @@ public final class BleBroadcastAudioScanAssistManager {
     }
 
     private boolean isValidSourceId (byte sourceId) {
-        boolean retVal = true;
-        if (sourceId == -1)
-            return retVal;
-
+        boolean retVal = false;
+        List<BleBroadcastSourceInfo> currentSourceInfos =
+        mBluetoothScanOffloader.getAllBroadcastSourceInformation(mBluetoothDevice);
+        if (currentSourceInfos == null) {
+            retVal = false;
+        } else {
+            for (int i=0; i<currentSourceInfos.size(); i++) {
+                if (currentSourceInfos.get(i).getSourceId() == sourceId) {
+                    retVal = true;
+                    break;
+                }
+            }
+        }
         log(TAG, "isValidSourceId returns: " + retVal);
         return retVal;
     }
@@ -388,6 +404,10 @@ public final class BleBroadcastAudioScanAssistManager {
                         @BroadcastAssistSyncState int syncState,
                         List<BleBroadcastSourceChannel> selectedBroadcastChannels,
                         boolean isGroupOp) {
+        if (mBluetoothScanOffloader == null) {
+            log(TAG, "addBroadcastSource: no BluetoothScanOffloader handle");
+            return false;
+        }
 
          if (syncState != SYNC_METADATA &&
               syncState != SYNC_METADATA_AUDIO) {
@@ -415,16 +435,14 @@ public final class BleBroadcastAudioScanAssistManager {
                  return false;
              }
          }
-         if (mBluetoothScanOffloader != null) {
-              if(isValidBroadcastSourceInfo(mBroadcastAudioSourceInfo)) {
-                 mBluetoothScanOffloader.addBroadcastSource(mBluetoothDevice,
+         if(isValidBroadcastSourceInfo(mBroadcastAudioSourceInfo)) {
+             mBluetoothScanOffloader.addBroadcastSource(mBluetoothDevice,
                                         mBroadcastAudioSourceInfo,
                                         isGroupOp
                                         );
-              } else {
-                 log(TAG, "Similar source information already exists");
-                 return false;
-             }
+         } else {
+             log(TAG, "Similar source information already exists");
+             return false;
          }
          return true;
     }
@@ -472,35 +490,36 @@ public final class BleBroadcastAudioScanAssistManager {
      public boolean updateBroadcastSource (byte sourceId, int syncState,
                                             List<BleBroadcastSourceChannel> selectedBroadcastChannels,
                                             boolean isGroupOp) {
-           if (isValidSourceId(sourceId) == false) {
-              log(TAG, "updateBroadcastSource: Invalid source Id");
-              return false;
-    }
-            int audioSyncState = -1;
-            int metadataSyncState = -1;
-            log(TAG, "updateBroadcastSource: sourceId" + sourceId + ", syncState:" + syncState);
-
-            mSyncState = syncState;
-            metadataSyncState = convertMetadataSyncState (mSyncState);
-            audioSyncState = convertAudioDataSyncState(mSyncState);
-
-            printSelectedIndicies(selectedBroadcastChannels);
-
-            log(TAG, "updateBroadcastSource: audioSyncState:" + audioSyncState);
-            log(TAG, "updateBroadcastSource: metadataSyncState:" + metadataSyncState);
-
-            BleBroadcastSourceInfo sourceInfo = new BleBroadcastSourceInfo(sourceId);
-            if (sourceInfo != null) {
-                sourceInfo.setMetadataSyncState(metadataSyncState);
-                sourceInfo.setAudioSyncState(audioSyncState);
-                sourceInfo.setSourceId(sourceId);
-                sourceInfo.setBroadcastChannelsSyncStatus(selectedBroadcastChannels);
-           } else {
-               Log.e(TAG, "sourceInfo not created");
-           }
            if (mBluetoothScanOffloader == null) {
                log(TAG, "updateBroadcastSource: no BluetoothScanOffloader handle");
                return false;
+           }
+           if (isValidSourceId(sourceId) == false) {
+              log(TAG, "updateBroadcastSource: Invalid source Id");
+              return false;
+           }
+           int audioSyncState = -1;
+           int metadataSyncState = -1;
+           log(TAG, "updateBroadcastSource: sourceId" + sourceId + ", syncState:" + syncState);
+
+           mSyncState = syncState;
+           metadataSyncState = convertMetadataSyncState (mSyncState);
+           audioSyncState = convertAudioDataSyncState(mSyncState);
+
+           printSelectedIndicies(selectedBroadcastChannels);
+
+           log(TAG, "updateBroadcastSource: audioSyncState:" + audioSyncState);
+           log(TAG, "updateBroadcastSource: metadataSyncState:" + metadataSyncState);
+
+           BleBroadcastSourceInfo sourceInfo = new BleBroadcastSourceInfo(sourceId);
+           if (sourceInfo != null) {
+              sourceInfo.setMetadataSyncState(metadataSyncState);
+              sourceInfo.setAudioSyncState(audioSyncState);
+              sourceInfo.setSourceId(sourceId);
+              sourceInfo.setBroadcastChannelsSyncStatus(selectedBroadcastChannels);
+           } else {
+              Log.e(TAG, "updateBroadcastSource: sourceInfo not created");
+              return false;
            }
            return mBluetoothScanOffloader.updateBroadcastSource(mBluetoothDevice,
                                                   sourceInfo,
@@ -539,13 +558,13 @@ public final class BleBroadcastAudioScanAssistManager {
       * @hide
       */
     public boolean setBroadcastCode (byte sourceId, String broadcastCode, boolean isGroupOp) {
-           if (isValidSourceId(sourceId) == false) {
-              log(TAG, "setBroadcastCode: Invalid source Id");
-              return false;
-           }
            if (mBluetoothScanOffloader == null) {
                log(TAG, "setBroadcastCode: no BluetoothScanOffloader handle");
                return false;
+           }
+           if (isValidSourceId(sourceId) == false) {
+              log(TAG, "setBroadcastCode: Invalid source Id");
+              return false;
            }
 
            log(TAG, "setBroadcastCode: " + "sourceId:"
@@ -555,7 +574,8 @@ public final class BleBroadcastAudioScanAssistManager {
                 sourceInfo.setSourceId(sourceId);
                 sourceInfo.setBroadcastCode(broadcastCode);
            } else {
-               Log.e(TAG, "sourceInfo not create");
+               Log.e(TAG, "setBroadcastCode: sourceInfo not created");
+               return false;
            }
            return mBluetoothScanOffloader.setBroadcastCode(mBluetoothDevice,
                                                    sourceInfo,
@@ -594,6 +614,10 @@ public final class BleBroadcastAudioScanAssistManager {
            if (mBluetoothScanOffloader == null) {
                log(TAG, "removeBroadcastSource: no BluetoothScanOffloader handle");
                return false;
+           }
+           if (isValidSourceId(sourceId) == false) {
+              log(TAG, "removeBroadcastSource: Invalid source Id");
+              return false;
            }
            log(TAG, "removeBroadcastSource: sourceId" + sourceId);
 

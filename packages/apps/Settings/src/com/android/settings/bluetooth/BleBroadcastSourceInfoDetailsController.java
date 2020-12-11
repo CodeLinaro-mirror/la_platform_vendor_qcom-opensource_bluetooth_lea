@@ -501,7 +501,7 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
             case BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_IN_SYNC:
                 return "IN SYNC";
             case BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_NO_PAST:
-                return "NEEDS PAST SYNC";
+                return "NO PAST";
             case BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_SYNCINFO_REQ:
                 return "SYNCINFO NEEDED";
             case BleBroadcastSourceInfo.BROADCAST_ASSIST_PA_SYNC_STATE_SYNC_FAIL:

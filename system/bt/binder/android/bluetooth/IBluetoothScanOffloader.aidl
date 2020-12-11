@@ -65,7 +65,8 @@ interface IBluetoothScanOffloader {
                                in boolean groupOp
                                 );
     boolean selectBroadcastSource(in BluetoothDevice device,
-                                  in ScanResult scanRes
+                                  in ScanResult scanRes,
+                                  in boolean groupOp
                                   );
     boolean updateBroadcastSource(in BluetoothDevice device,
                                   in BleBroadcastSourceInfo srcInfo,

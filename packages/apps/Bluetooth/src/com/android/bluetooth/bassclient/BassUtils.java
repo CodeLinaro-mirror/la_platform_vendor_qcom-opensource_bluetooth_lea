@@ -215,7 +215,7 @@ final class BassUtils {
                         ScanResult scanRes = (ScanResult) msg.obj;
                         dev = scanRes.getDevice();
                         stopSearchforLeAudioBroadcasters(dev,null);
-                        mBCService.selectBroadcastSource(dev, scanRes, true);
+                        mBCService.selectBroadcastSource(dev, scanRes, false, true);
                         break;
                     case AA_SCAN_FAILURE:
                         //Not able to find the given source

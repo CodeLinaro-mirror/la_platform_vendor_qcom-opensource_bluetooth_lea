@@ -795,9 +795,9 @@ public class BCService extends ProfileService {
         return ret;
     }
 
-    public boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes, boolean auto) {
+    public boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes, boolean isGroupOp, boolean auto) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
-        Log.i(TAG, "selectBroadcastSource for " + device);
+        Log.i(TAG, "selectBroadcastSource for " + device + "isGroupOp:" + isGroupOp);
         Log.i(TAG, "ScanResult " + scanRes);
 
         if (scanRes == null) {
@@ -827,6 +827,7 @@ public class BCService extends ProfileService {
                 null, BleBroadcastAudioScanAssistCallback.BASS_STATUS_DUPLICATE_ADDITION);
             return false;
         }
+        startScanOffloadInternal(device, isGroupOp);
         synchronized (mStateMachines) {
             BassClientStateMachine sm = getOrCreateStateMachine(device);
             if (sm == null) {
@@ -838,6 +839,11 @@ public class BCService extends ProfileService {
                 m.arg1 = sm.AUTO;
             } else {
                 m.arg1 = sm.USER;
+            }
+            if (isGroupOp) {
+                m.arg2 = sm.GROUP_OP;
+            } else {
+                m.arg2 = sm.NON_GROUP_OP;
             }
             sm.sendMessage(m);
         }
@@ -1252,6 +1258,11 @@ public class BCService extends ProfileService {
 
     public boolean isLockSupportAvailable(BluetoothDevice device) {
         boolean isLockAvail = false;
+        boolean forceNoCsip = SystemProperties.getBoolean("persist.vendor.service.bt.forceNoCsip", false);
+        if (forceNoCsip) {
+            log("forceNoCsip is set");
+            return isLockAvail;
+        }
         //*_CSIP
         isLockAvail = mAdapterService.isCsipLockSupport(device);
         //_CSIP*/
@@ -1558,12 +1569,12 @@ public class BCService extends ProfileService {
         }
 
         @Override
-        public boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes) {
+        public boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes, boolean isGroupOp) {
             BCService service = getService();
             if (service == null) {
                 return false;
             }
-            return service.selectBroadcastSource(device, scanRes, false);
+            return service.selectBroadcastSource(device, scanRes, isGroupOp, false);
         }
 
         @Override
