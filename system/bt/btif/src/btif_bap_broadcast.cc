@@ -692,11 +692,6 @@ bool BtifBapBroadcastStateMachine::StateStreaming::ProcessEvent(uint32_t event,
       btif_bap_ba_terminate_big(bms_.AdvHandle(), bms_.BIGHandle());
       break;
     case BTIF_BAP_BROADCAST_BISES_REMOVE_EVT:
-#if AHIM_ENABLED
-      btif_ahim_ack_stream_suspended(A2DP_CTRL_ACK_SUCCESS);
-#else
-      bluetooth::audio::a2dp::ack_stream_suspended(A2DP_CTRL_ACK_SUCCESS);
-#endif
       bms_.ClearFlag(BtifBapBroadcaster::KFlagISOSetup);
       bms_.SetBIGState(BIG_TERMINATING);
       btif_bap_ba_terminate_big(bms_.AdvHandle(), bms_.BIGHandle());
@@ -707,6 +702,11 @@ bool BtifBapBroadcastStateMachine::StateStreaming::ProcessEvent(uint32_t event,
         bms_.StateMachine().TransitionTo(BtifBapBroadcastStateMachine::kStateIdle);
       } else if (bms_.BIGState() == BIG_TERMINATING) {
         bms_.StateMachine().TransitionTo(BtifBapBroadcastStateMachine::kStateConfigured);
+#if AHIM_ENABLED
+      btif_ahim_ack_stream_suspended(A2DP_CTRL_ACK_SUCCESS);
+#else
+      bluetooth::audio::a2dp::ack_stream_suspended(A2DP_CTRL_ACK_SUCCESS);
+#endif
       } else if (bms_.BIGState() == BIG_RECONFIG) {
 #if AHIM_ENABLED
         btif_ahim_end_session();
