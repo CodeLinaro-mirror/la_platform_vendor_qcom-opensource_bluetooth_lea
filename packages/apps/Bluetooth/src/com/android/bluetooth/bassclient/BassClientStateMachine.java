@@ -162,6 +162,7 @@ final class BassClientStateMachine extends StateMachine {
     static final int GATT_TXN_TIMEOUT = 13;
     static final int PSYNC_ACTIVE_TIMEOUT = 14;
     public static final int CSIP_CONNECTION_STATE_CHANGED = 15;
+    static final int CONNECT_TIMEOUT = 16;
 
     //30 secs time out for all gatt writes
     static final int GATT_TXN_TIMEOUT_MS = 30000;
@@ -173,15 +174,13 @@ final class BassClientStateMachine extends StateMachine {
 
     int NUM_OF_BROADCAST_RECEIVER_STATES = 0;
 
-    @VisibleForTesting
-    private static final int CONNECT_TIMEOUT = 201;
-
     private final Disconnected mDisconnected;
     private final Connected mConnected;
     private final Connecting mConnecting;
     private final Disconnecting mDisconnecting;
     private final ConnectedProcessing mConnectedProcessing;
     private int mLastConnectionState = -1;
+    private static int mConnectTimeoutMs = 30000;
     private boolean mMTUChangeRequested = false;
     private boolean mDiscoveryInitiated = false;
 
@@ -252,7 +251,6 @@ final class BassClientStateMachine extends StateMachine {
     ///*_CSIP
     private CsipService mSetCoordinator = CsipService.getCsipService();
     private boolean mCsipConnected = false;
-    private boolean mCsipTriggeredfromBassReconn = false;
     //_CSIP*/
 
     private boolean mPacsAvail = false;
@@ -686,7 +684,6 @@ final class BassClientStateMachine extends StateMachine {
                    cancelActiveSync(srcInfo.getSourceDevice());
                }
            } else {
-               mService.clearPAResults(srcInfo.getSourceDevice());
                //trigger scan stop here
                mService.stopScanOffloadInternal(mDevice, false);
            }
@@ -928,9 +925,9 @@ final class BassClientStateMachine extends StateMachine {
         @Override
         public void onServicesDiscovered(BluetoothGatt gatt, int status) {
             log("onServicesDiscovered:" + status);
+            log("mDiscoveryInitiated:" + mDiscoveryInitiated);
             if (mDiscoveryInitiated == true) {
                 mDiscoveryInitiated = false;
-
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     mBluetoothGatt.requestMtu(BASS_MAX_BYTES);
                     mMTUChangeRequested = true;
@@ -1046,6 +1043,7 @@ final class BassClientStateMachine extends StateMachine {
     }
 
     void acquireAllBassChars() {
+        clearCharsCache();
         BluetoothGattService service = mBluetoothGatt.getService(BASS_UUID);
         if (service != null) {
             log( "found BASS_SERVICE");
@@ -1129,26 +1127,11 @@ final class BassClientStateMachine extends StateMachine {
             switch (message.what) {
                 case CONNECT:
                     log("Connecting to " + mDevice);
-                    //Ensure dependent profile connects first
-                    if (mService != null &&
-                           mService.isLockSupportAvailable(mDevice)) {
-                        ///*_CSIP
-                        //If Lock support avaiable for this device
-                        //connect to Csip for this device & keep It
-                        mCsipConnected = false;
-                        mCsipTriggeredfromBassReconn = false;
-                        mSetCoordinator.connect(mService.mCsipAppId, mDevice);
-                        transitionTo(mConnecting);
+                    if ((mBluetoothGatt = mDevice.connectGatt(mService, mIsWhitelist, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7)) == null) {
+                        Log.e(TAG, "Disconnected: error connecting to " + mDevice);
                         break;
-                        //_CSIP*/
-                    }
-                    else {
-                        if ((mBluetoothGatt = mDevice.connectGatt(mService, mIsWhitelist, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7)) == null) {
-                            Log.e(TAG, "Disconnected: error connecting to " + mDevice);
-                            break;
-                        } else {
-                            transitionTo(mConnecting);
-                        }
+                    } else {
+                        transitionTo(mConnecting);
                     }
                     break;
                 case DISCONNECT:
@@ -1163,7 +1146,6 @@ final class BassClientStateMachine extends StateMachine {
                            mService.isLockSupportAvailable(mDevice)) {
                             /////*_CSIP
                             mCsipConnected = false;
-                            mCsipTriggeredfromBassReconn = true;
                             mSetCoordinator.connect(mService.mCsipAppId, mDevice);
                             transitionTo(mConnecting);
                             break;
@@ -1192,7 +1174,7 @@ final class BassClientStateMachine extends StateMachine {
          public void enter() {
              log( "Enter Connecting(" + mDevice + "): " + messageWhatToString(
                      getCurrentMessage().what));
-
+             sendMessageDelayed(CONNECT_TIMEOUT, mDevice, mConnectTimeoutMs);
              broadcastConnectionState(mDevice, mLastConnectionState,
                                BluetoothProfile.STATE_CONNECTING);
          }
@@ -1202,6 +1184,7 @@ final class BassClientStateMachine extends StateMachine {
              log("Exit Connecting(" + mDevice + "): " + messageWhatToString(
                      getCurrentMessage().what));
              mLastConnectionState = BluetoothProfile.STATE_CONNECTING;
+             removeMessages(CONNECT_TIMEOUT);
          }
 
          @Override
@@ -1231,28 +1214,16 @@ final class BassClientStateMachine extends StateMachine {
                             break;
                         }
                         mCsipConnected = true;
-                        if (mCsipTriggeredfromBassReconn == true) {
-                            Log.d(TAG, "Csip triggered from BASS reconn, no need of Bass connect");
-                            mCsipTriggeredfromBassReconn = false;
-                            transitionTo(mConnected);
-                            break;
-                        }
-                        //_CSIP*/
-                        if ((mBluetoothGatt = mDevice.connectGatt(mService, mIsWhitelist, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7)) == null) {
-                            ///*_CSIP
-                            Log.e(TAG, "Disconnected: error connecting to " + mDevice);
-                            mSetCoordinator.disconnect(mService.mCsipAppId, mDevice);
-                            //_CSIP*/
-                            transitionTo(mDisconnected);
-                            break;
-                        } else {
-                            ///*_CSIP
-                            mCsipConnected = true;
-                            //_CSIP*/
-                            log("CONNECTING: Gatt connection for BASS triggerred");
-                        }
+                        Log.d(TAG, "Csip connected");
+                        transitionTo(mConnected);
                     } else {
                         Log.w(TAG, "CSIP Connection failed to " + mDevice);
+                        if (mBluetoothGatt != null) {
+                            //disc bass
+                            mBluetoothGatt.disconnect();
+                            mBluetoothGatt.close();
+                            mBluetoothGatt = null;
+                        }
                         transitionTo(mDisconnected);
                     }
 
@@ -1261,19 +1232,31 @@ final class BassClientStateMachine extends StateMachine {
                      state = (int)message.obj;
                      Log.w(TAG, "Connecting: connection state changed:" + state);
                      if (state == BluetoothProfile.STATE_CONNECTED) {
-                         transitionTo(mConnected);
+                         if (mService != null &&
+                             mService.isLockSupportAvailable(mDevice)) {
+                             ///*_CSIP
+                             //If Lock support available & connect to csip
+                             mCsipConnected = false;
+                             mSetCoordinator.connect(mService.mCsipAppId, mDevice);
+                             break;
+                             //_CSIP*/
+                         } else {
+                             transitionTo(mConnected);
+                         }
                      } else {
                          Log.w(TAG, "Connection failed to " + mDevice);
-                         ///*_CSIP
-                         //Trigger the CSip disconnection, dont worry about pass/failure
-                         if (mCsipConnected) {
-                             mSetCoordinator.disconnect(mService.mCsipAppId, mDevice);
-                             mCsipConnected = false;
-                         }
-                         //_CSIP*/
                          transitionTo(mDisconnected);
                      }
                      break;
+                 case CONNECT_TIMEOUT:
+                    Log.w(TAG, "CONNECT_TIMEOUT");
+                    BluetoothDevice device = (BluetoothDevice) message.obj;
+                    if (!mDevice.equals(device)) {
+                         Log.e(TAG, "Unknown device timeout " + device);
+                         break;
+                    }
+                    transitionTo(mDisconnected);
+                    break;
                  case PSYNC_ACTIVE_TIMEOUT:
                     deferMessage(message);
                     break;
@@ -1910,6 +1893,7 @@ final class BassClientStateMachine extends StateMachine {
          public void enter() {
              log( "Enter Disconnecting(" + mDevice + "): " + messageWhatToString(
                      getCurrentMessage().what));
+             sendMessageDelayed(CONNECT_TIMEOUT, mDevice, mConnectTimeoutMs);
              broadcastConnectionState(mDevice, mLastConnectionState,
                                BluetoothProfile.STATE_DISCONNECTING);
          }
@@ -1917,6 +1901,7 @@ final class BassClientStateMachine extends StateMachine {
          public void exit() {
              log("Exit Disconnecting(" + mDevice + "): " + messageWhatToString(
                      getCurrentMessage().what));
+             removeMessages(CONNECT_TIMEOUT);
              mLastConnectionState = BluetoothProfile.STATE_DISCONNECTING;
          }
          @Override
@@ -1951,6 +1936,16 @@ final class BassClientStateMachine extends StateMachine {
                          //_CSIP*/
                      }
                      break;
+                 case CONNECT_TIMEOUT:
+                     Log.w(TAG, "CONNECT_TIMEOUT");
+
+                    BluetoothDevice device = (BluetoothDevice) message.obj;
+                    if (!mDevice.equals(device)) {
+                         Log.e(TAG, "Unknown device timeout " + device);
+                         break;
+                    }
+                    transitionTo(mDisconnected);
+            break;
                  default:
                      return NOT_HANDLED;
              }
@@ -2038,6 +2033,8 @@ final class BassClientStateMachine extends StateMachine {
                 return "PSYNC_ACTIVE_TIMEOUT";
             case CSIP_CONNECTION_STATE_CHANGED:
                 return "CSIP_CONNECTION_STATE_CHANGED";
+            case CONNECT_TIMEOUT:
+                return "CONNECT_TIMEOUT";
             default:
                 break;
         }
