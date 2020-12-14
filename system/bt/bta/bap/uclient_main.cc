@@ -452,11 +452,13 @@ class UcastClientImpl : public UcastClient {
     if(ucl_callbacks != nullptr) {
       ucl_callbacks = nullptr;
       // call clean ups for each clients ( ascs, pacs, cis)
-      LOG(ERROR) << __func__ << " Cleaning up pacs and ascs clients";
+      LOG(ERROR) << __func__ << " Cleaning up pacs, ascs clients and cis intf";
       pacs_client->CleanUp(pacs_client_id);
       ascs_client->CleanUp(0x01);
+      cis_intf->CleanUp();
       pacs_client = nullptr;
       ascs_client = nullptr;
+      cis_intf = nullptr;
       // remove all stream managers and other clean ups
       return true;
     } else {
