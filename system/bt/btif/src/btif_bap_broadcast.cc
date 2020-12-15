@@ -154,6 +154,7 @@ int current_handle = -1;
 int current_iso_index = 0;
 
 int config_req_handle = -1;
+uint16_t transport_latency;
 /**
  * Local functions
  */
@@ -216,7 +217,8 @@ void btif_bap_broadcast_update_source_codec(void *p_data) {
   btav_a2dp_codec_config_t * codec_req = (btav_a2dp_codec_config_t*)p_data;
   if (codec_req->sample_rate != current_config.sample_rate ||
     codec_req->channel_mode != current_config.channel_mode ||
-    codec_req->codec_specific_1 != current_config.codec_specific_1) {
+    codec_req->codec_specific_1 != current_config.codec_specific_1 ||
+    codec_req->codec_specific_2 != current_config.codec_specific_2) {
     restart_session = true;
   }
 
@@ -740,6 +742,7 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
                               btav_a2dp_codec_config_t codec_config,int mode) {
   BTIF_TRACE_DEBUG("[BapBroadcast]:%s", __func__);
   char value[PROPERTY_VALUE_MAX] = {'\0'};
+  char latency[PROPERTY_VALUE_MAX] = {'\0'};
   if (mode == 1) offload_enabled_ = true;
   callbacks_ = callbacks;
   default_config_ = codec_config;
@@ -752,7 +755,9 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
   } else  {
       mBisMultiplier = 1;
   }
-
+  osi_property_get("persist.vendor.btstack.transport_latency",latency,"10");
+  transport_latency = atoi(latency);
+  BTIF_TRACE_IMP("%s: transport_latency: %d", __func__, transport_latency);
   BTIF_TRACE_IMP("%s: Fetch broadcast encryption key", __func__);
 
   size_t length = OCTET16_LEN;
@@ -902,10 +907,11 @@ BtifBapBroadcastSource::~BtifBapBroadcastSource(){}
 /*****************************************************************************
  *  Local event handlers
  *****************************************************************************/
-void print_config() {
-  BTIF_TRACE_WARNING("[BapBroadcast]%d: Sampling rate = %d", __func__, current_config.sample_rate);
-  BTIF_TRACE_WARNING("[BapBroadcast]%d: channel mode = %d", __func__, current_config.channel_mode);
-  BTIF_TRACE_WARNING("[BapBroadcast]%d: codec_specific_1 = %d", __func__, current_config.codec_specific_1);
+void print_config(btav_a2dp_codec_config_t config) {
+  BTIF_TRACE_WARNING("[BapBroadcast]%d: Sampling rate = %d", __func__,config.sample_rate);
+  BTIF_TRACE_WARNING("[BapBroadcast]%d: channel mode = %d", __func__, config.channel_mode);
+  BTIF_TRACE_WARNING("[BapBroadcast]%d: codec_specific_1 = %d", __func__, config.codec_specific_1);
+  BTIF_TRACE_WARNING("[BapBroadcast]%d: codec_specific_2 = %d", __func__, config.codec_specific_2);
 }
 
 static void btif_report_encyption_key() {
@@ -1278,7 +1284,7 @@ static void btif_bap_ba_create_big(int adv_handle) {
   param.num_bis = bms->NumBises();
   param.sdu_int = mBigParams.sdu_int;
   param.max_sdu = mBigParams.max_sdu;
-  param.max_transport_latency = 10;
+  param.max_transport_latency = transport_latency;
   param.rtn = mBigParams.rtn;
   param.phy = mBigParams.phy;
   param.packing = mBigParams.packing;;//0 : sequential, 1: interleaved
@@ -1559,7 +1565,7 @@ static bt_status_t init_broadcast(
 static bt_status_t enable_broadcast(btav_a2dp_codec_config_t codec_config) {
   BTIF_TRACE_IMP("[BapBroadcast]:%s", __func__);
   current_config = codec_config;
-  print_config();
+  print_config(current_config);
   return btif_bap_bms.EnableBroadcast(codec_config);
 }
 static bt_status_t disable_broadcast(int adv_id) {
@@ -1573,9 +1579,11 @@ static bt_status_t set_broadcast_active(bool setup, uint8_t adv_id) {
 static bt_status_t config_codec(uint8_t adv_handle, btav_a2dp_codec_config_t codec_config) {
   BTIF_TRACE_IMP("[BapBroadcast]:%s", __func__);
   bool config_changed = false;
+  print_config(codec_config);
   if (codec_config.sample_rate != current_config.sample_rate ||
     codec_config.channel_mode != current_config.channel_mode ||
     codec_config.codec_specific_1 != current_config.codec_specific_1 ||
+    codec_config.codec_specific_2 != current_config.codec_specific_2 ||
     codec_config.codec_specific_4 > 0) {
     config_changed = true;
   }
