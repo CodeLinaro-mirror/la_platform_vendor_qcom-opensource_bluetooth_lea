@@ -203,9 +203,12 @@ public class CapService extends ProfileService {
         // Step 4: Setup codec config
         mCapCodecConfig = new CapCodecConfig(this, mCapNativeInterface);
 
-        // Step 5: Initialize native interface
-        mCapNativeInterface.init(mMaxConnectedAudioDevices,
-                                 mCapCodecConfig.codecConfigPriorities());
+        if (mAdapterService.isAdvUnicastAudioFeatEnabled()) {
+          Log.d(TAG, "Initialize CapNativeInterface");
+          // Step 5: Initialize native interface
+          mCapNativeInterface.init(mMaxConnectedAudioDevices,
+                                   mCapCodecConfig.codecConfigPriorities());
+        }
 
         // Step 6: Setup broadcast receivers
         IntentFilter filter = new IntentFilter();
