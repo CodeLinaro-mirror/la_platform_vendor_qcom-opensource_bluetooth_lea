@@ -59,13 +59,13 @@ import java.util.List;
  * @hide
  */
 
-public final class BluetoothBapBroadcast implements BluetoothProfile{
-    private static final String TAG = "BluetoothBapBroadcast";
+public final class BluetoothBroadcast implements BluetoothProfile{
+    private static final String TAG = "BluetoothBroadcast";
     private static final boolean DBG = true;
     private static final boolean VDBG = false;
 
     /**
-     * Intent used to broadcast the change in BAP broadcast state.
+     * Intent used to broadcast the change in broadcast state.
      *
      * <p>This intent will have 3 extras:
      * <ul>
@@ -82,11 +82,11 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
      * @hide
      */
     @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
-    public static final String ACTION_BAP_BROADCAST_STATE_CHANGED =
-            "android.bluetooth.bap.profile.action.BROADCAST_STATE_CHANGED";
+    public static final String ACTION_BROADCAST_STATE_CHANGED =
+            "android.bluetooth.broadcast.profile.action.BROADCAST_STATE_CHANGED";
 
     /**
-     * Intent used to broadcast the change in BAP broadcast audio state.
+     * Intent used to broadcast the change in broadcast audio state.
      *
      * <p>This intent will have 3 extras:
      * <ul>
@@ -102,8 +102,8 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
      * @hide
      */
     @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
-    public static final String ACTION_BAP_BROADCAST_AUDIO_STATE_CHANGED =
-            "android.bluetooth.bap.profile.action.BROADCAST_AUDIO_STATE_CHANGED";
+    public static final String ACTION_BROADCAST_AUDIO_STATE_CHANGED =
+            "android.bluetooth.broadcast.profile.action.BROADCAST_AUDIO_STATE_CHANGED";
 
     /**
      * Intent used to broadcast encryption key generation status.
@@ -121,8 +121,8 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
      * @hide
      */
     @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
-    public static final String ACTION_BAP_BROADCAST_ENCRYPTION_KEY_GENERATED =
-            "android.bluetooth.bap.profile.action.BROADCAST_ENCRYPTION_KEY_GENERATED";
+    public static final String ACTION_BROADCAST_ENCRYPTION_KEY_GENERATED =
+            "android.bluetooth.broadcast.profile.action.BROADCAST_ENCRYPTION_KEY_GENERATED";
 
     public static final int STATE_DISABLED = 10;
     public static final int STATE_ENABLING = 11;
@@ -133,20 +133,20 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
     public static final int STATE_NOT_PLAYING = 11;
 
     private BluetoothAdapter mAdapter;
-    private final BluetoothProfileConnector<IBluetoothBapBroadcast> mProfileConnector =
-            new BluetoothProfileConnector(this, BluetoothProfile.BAP_BROADCAST, "BluetoothBapBroadcast",
-                    IBluetoothBapBroadcast.class.getName()) {
+    private final BluetoothProfileConnector<IBluetoothBroadcast> mProfileConnector =
+            new BluetoothProfileConnector(this, BluetoothProfile.BROADCAST, "BluetoothBroadcast",
+                    IBluetoothBroadcast.class.getName()) {
                 @Override
-                public IBluetoothBapBroadcast getServiceInterface(IBinder service) {
-                    return IBluetoothBapBroadcast.Stub.asInterface(Binder.allowBlocking(service));
+                public IBluetoothBroadcast getServiceInterface(IBinder service) {
+                    return IBluetoothBroadcast.Stub.asInterface(Binder.allowBlocking(service));
                 }
     };
     /**
-     * Create a BluetoothBap proxy object for interacting with the local
-     * Bluetooth BAP service.
+     * Create a BluetoothBroadcast proxy object for interacting with the local
+     * Bluetooth Broadcast service.
      * @hide
      */
-    /*package*/ BluetoothBapBroadcast(Context context, ServiceListener listener) {
+    /*package*/ BluetoothBroadcast(Context context, ServiceListener listener) {
         mAdapter = BluetoothAdapter.getDefaultAdapter();
         mProfileConnector.connect(context, listener);
     }
@@ -162,7 +162,7 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
     /*
      * @hide
     */
-    private IBluetoothBapBroadcast getService() {
+    private IBluetoothBroadcast getService() {
         return mProfileConnector.getService();
     }
 
@@ -175,13 +175,13 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
      * @hide
     */
     //@UnsupportedAppUsage
-    public boolean SetBapBroadcastMode(boolean enable) {
-        if (DBG) log("EnableBapBroadcast");
+    public boolean SetBroadcastMode(boolean enable) {
+        if (DBG) log("EnableBroadcast");
         String packageName = ActivityThread.currentPackageName();
         try {
-            final IBluetoothBapBroadcast service = getService();
+            final IBluetoothBroadcast service = getService();
             if (service != null && isEnabled()) {
-                return service.SetBapBroadcast(enable, packageName);
+                return service.SetBroadcast(enable, packageName);
             }
             if (service == null) Log.w(TAG, "Proxy not attached to service");
             return false;
@@ -231,7 +231,7 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
         if (DBG) log("SetEncryption");
         String packageName = ActivityThread.currentPackageName();
         try {
-            final IBluetoothBapBroadcast service = getService();
+            final IBluetoothBroadcast service = getService();
             if (service != null && isEnabled()) {
                 return service.SetEncryption(enable, enc_len, use_existing, packageName);
             }
@@ -249,7 +249,7 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
         if (DBG) log("GetBroadcastEncryptionKey");
         String packageName = ActivityThread.currentPackageName();
         try {
-            final IBluetoothBapBroadcast service = getService();
+            final IBluetoothBroadcast service = getService();
             if (service != null && isEnabled()) {
                 return service.GetEncryptionKey(packageName);
             }
@@ -263,13 +263,13 @@ public final class BluetoothBapBroadcast implements BluetoothProfile{
     /*
      * @hide
     */
-    public int GetBapBroadcastStatus() {
-        if (DBG) log("GetBapBroadcastStatus");
+    public int GetBroadcastStatus() {
+        if (DBG) log("GetBroadcastStatus");
         String packageName = ActivityThread.currentPackageName();
         try {
-            final IBluetoothBapBroadcast service = getService();
+            final IBluetoothBroadcast service = getService();
             if (service != null && isEnabled()) {
-                return service.GetBapBroadcastStatus(packageName);
+                return service.GetBroadcastStatus(packageName);
             }
             if (service == null) Log.w(TAG, "Proxy not attached to service");
             return STATE_DISABLED;

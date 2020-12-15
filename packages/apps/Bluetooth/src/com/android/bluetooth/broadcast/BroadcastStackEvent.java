@@ -27,14 +27,14 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package com.android.bluetooth.bms;
+package com.android.bluetooth.broadcast;
 
 import android.bluetooth.BluetoothCodecStatus;
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 /**
  * Stack event sent via a callback from JNI to Java, or generated.
  */
-public class BapBroadcastStackEvent {
+public class BroadcastStackEvent {
     // Event types for STACK_EVENT message (coming from native)
     private static final int EVENT_TYPE_NONE = 0;
     public static final int EVENT_TYPE_BROADCAST_STATE_CHANGED = 1;
@@ -59,7 +59,7 @@ public class BapBroadcastStackEvent {
     public String key;
     public BluetoothCodecStatus codecStatus;
 
-    BapBroadcastStackEvent(int type) {
+    BroadcastStackEvent(int type) {
         this.type = type;
     }
 
@@ -67,7 +67,7 @@ public class BapBroadcastStackEvent {
     public String toString() {
         // event dump
         StringBuilder result = new StringBuilder();
-        result.append("BapBroadcastStackEvent {type:" + eventTypeToString(type));
+        result.append("BroadcastStackEvent {type:" + eventTypeToString(type));
         result.append(", value1:" + eventTypeValueIntToString(type, valueInt));
         if (codecStatus != null) {
             result.append(", codecStatus:" + codecStatus);
@@ -99,13 +99,13 @@ public class BapBroadcastStackEvent {
         switch (type) {
             case EVENT_TYPE_BROADCAST_STATE_CHANGED:
                 switch (value) {
-                    case BluetoothBapBroadcast.STATE_DISABLED:
+                    case BluetoothBroadcast.STATE_DISABLED:
                         return "DISABLED";
-                    case BluetoothBapBroadcast.STATE_ENABLING:
+                    case BluetoothBroadcast.STATE_ENABLING:
                         return "ENABLING";
-                    case BluetoothBapBroadcast.STATE_ENABLED:
+                    case BluetoothBroadcast.STATE_ENABLED:
                         return "CONFIGURED";
-                    case BluetoothBapBroadcast.STATE_STREAMING:
+                    case BluetoothBroadcast.STATE_STREAMING:
                         return "STREAMING";
                     default:
                         break;
@@ -113,9 +113,9 @@ public class BapBroadcastStackEvent {
                 break;
             case EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED:
                 switch(value) {
-                  case BluetoothBapBroadcast.STATE_PLAYING:
+                  case BluetoothBroadcast.STATE_PLAYING:
                       return "PLAYING";
-                  case BluetoothBapBroadcast.STATE_NOT_PLAYING:
+                  case BluetoothBroadcast.STATE_NOT_PLAYING:
                       return "NOT PLAYING";
                   default:
                       break;

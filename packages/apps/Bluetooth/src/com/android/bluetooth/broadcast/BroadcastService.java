@@ -27,17 +27,17 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package com.android.bluetooth.bms;
+package com.android.bluetooth.broadcast;
 
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 import android.bluetooth.BluetoothA2dp;
 import android.bluetooth.BluetoothCodecConfig;
 import android.bluetooth.BluetoothCodecStatus;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothUuid;
-import android.bluetooth.IBluetoothBapBroadcast;
+import android.bluetooth.IBluetoothBroadcast;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -70,7 +70,7 @@ import com.android.bluetooth.ba.BATService;
 import com.android.bluetooth.gatt.GattService;
 import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
-
+import com.android.bluetooth.hfp.HeadsetService;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.le.AdvertiseCallback;
 import android.bluetooth.le.AdvertiseData;
@@ -100,23 +100,23 @@ import com.android.bluetooth.apm.DeviceProfileMap;
 import com.android.bluetooth.apm.MediaAudio;
 
 /**
- * Provides Bluetooth BapBroadcast profile, as a service in the Bluetooth application.
+ * Provides Bluetooth Broadcast profile, as a service in the Bluetooth application.
  * @hide
  */
-public class BapBroadcastService extends ProfileService {
+public class BroadcastService extends ProfileService {
     private static final boolean DBG = true;
     private static final boolean VDBG = true;
-    private static final String TAG = "BapBroadcastService";
-    private final Object mBapBroadcastLock = new Object();
-    private static BapBroadcastService sBapBroadcastService;
+    private static final String TAG = "BroadcastService";
+    private final Object mBroadcastLock = new Object();
+    private static BroadcastService sBroadcastService;
     private AdapterService mAdapterService;
     @VisibleForTesting
-    BapBroadcastNativeInterface mBapBroadcastNativeInterface;
+    BroadcastNativeInterface mBroadcastNativeInterface;
     @VisibleForTesting
     ServiceFactory mFactory = new ServiceFactory();
     private AudioManager mAudioManager;
-    int mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
-    int mBroadcastAudioState = BluetoothBapBroadcast.STATE_NOT_PLAYING;
+    int mBroadcastState = BluetoothBroadcast.STATE_DISABLED;
+    int mBroadcastAudioState = BluetoothBroadcast.STATE_NOT_PLAYING;
     private String mEncryptionString;
     private byte[] mEncKey = new byte[16];
     private byte [] BigBroadcastCode = new byte [16];
@@ -131,28 +131,28 @@ public class BapBroadcastService extends ProfileService {
     private int mNumSubGrps = 1;
     private boolean goingDown = false;
     private boolean mIsAdvertising = false;
-    private BapBroadcastMessageHandler mHandler;
+    private BroadcastMessageHandler mHandler;
     private AdvertisingSetCallback mCallback;
     private AdvertisingSet mAdvertisingSet;
-    List <BapBisInfo> mBapBisInfo;
+    List <BisInfo> mBisInfo;
     private String mAdvAddress;
     private int mAdvAddressType;
     private BluetoothLeAdvertiser mAdvertiser;
     private BluetoothCodecStatus mCodecStatus;
     private BluetoothCodecConfig mCodecConfig;
     private BluetoothCodecConfig mHapCodecConfig;
-    private BapCodecConfig mBapCodecConfig;
+    private BroadcastCodecConfig mBroadcastCodecConfig;
     private BroadcastAdvertiser mBroadcastAdvertiser;
-    private int mBapConfigSettings;
+    private int mBroadcastConfigSettings;
     private BluetoothAdapter mBluetoothAdapter;
-    private BluetoothDevice mBapBADevice = null;
-    private boolean mBapBADeviceIsActive = false;
+    private BluetoothDevice mBroadcastDevice = null;
+    private boolean mBroadcastDeviceIsActive = false;
     TrackMetadata mTrackMetadata;
-    private String mBapBAAddress = "FA:CE:FA:CE:FA:CE";
+    private String mBroadcastAddress = "FA:CE:FA:CE:FA:CE";
     ActiveDeviceManagerService mActiveDeviceManager;
     public static UUID BROADCAST_AUDIO_UUID = UUID.fromString("00008FDD-0000-1000-8000-00805F9B34FB");
     public static UUID BASIC_AUDIO_UUID = UUID.fromString("00008FDC-0000-1000-8000-00805F9B34FB");
-    private BapBase mBapBase;
+    private BroadcastBase mBroadcastBase;
     private MediaAudio mMediaAudio;
     private boolean new_codec_id = false;
     List <String> broadcast_supported_config = new ArrayList<String>(List.of("16_2", "24_2", "48_1", "48_2", "48_3", "48_4", "48_5", "48_6"));
@@ -173,7 +173,7 @@ public class BapBroadcastService extends ProfileService {
     private static final int MSG_UPDATE_BROADCAST_STATE = 15;
     @Override
     protected IProfileServiceBinder initBinder() {
-        return new BluetoothBapBroadcastBinder(this);
+        return new BluetoothBroadcastBinder(this);
     }
 
     @Override
@@ -184,8 +184,8 @@ public class BapBroadcastService extends ProfileService {
     @Override
     protected boolean start() {
         Log.i(TAG, "start()");
-        if (sBapBroadcastService != null) {
-            Log.w(TAG, "BapBroadcastervice is already running");
+        if (sBroadcastService != null) {
+            Log.w(TAG, "Broadcastervice is already running");
             return true;
         }
         if (mHandler != null)
@@ -193,44 +193,44 @@ public class BapBroadcastService extends ProfileService {
         mAdapterService = Objects.requireNonNull(AdapterService.getAdapterService(),
             "AdapterService cannot be null when A2dpService starts");
 
-        mBapBroadcastNativeInterface = Objects.requireNonNull(mBapBroadcastNativeInterface.getInstance(),
-            "BapBroadcastNativeInterface cannot be null when BapBroadcastService starts");
+        mBroadcastNativeInterface = Objects.requireNonNull(mBroadcastNativeInterface.getInstance(),
+            "BroadcastNativeInterface cannot be null when BroadcastService starts");
         mAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
             Objects.requireNonNull(mAudioManager,
             "AudioManager cannot be null when A2dpService starts");
-        HandlerThread thread = new HandlerThread("BapBroadcastHandler");
-        mBapConfigSettings = SystemProperties.getInt("persist.vendor.btstack.bap_ba_setting", 8);
-        mBapCodecConfig = new BapCodecConfig();
+        HandlerThread thread = new HandlerThread("BroadcastHandler");
+        mBroadcastConfigSettings = SystemProperties.getInt("persist.vendor.btstack.bap_ba_setting", 8);
+        mBroadcastCodecConfig = new BroadcastCodecConfig();
         String PartialSimulcast = SystemProperties.get("persist.vendor.btstack.partial_simulcast");
         if (!PartialSimulcast.isEmpty() && "true".equals(PartialSimulcast)) {
             mPartialSimulcast = true;
             mNumSubGrps = 2;
             mNumBises = 4;
-            //mHapCodecConfig = new BapCodecConfig(mPartialSimulcast);
+            //mHapCodecConfig = new BroadcastCodecConfig(mPartialSimulcast);
         }
         String mNewCodecId = SystemProperties.get("persist.vendor.btstack.new_lc3_id");
         if (mNewCodecId.isEmpty() || "true".equals(mNewCodecId)) {
             new_codec_id = true;
         }
         int offload_mode = 1; //offload
-        mBapBroadcastNativeInterface.init(1, mCodecConfig,offload_mode);
+        mBroadcastNativeInterface.init(1, mCodecConfig,offload_mode);
         thread.start();
         IntentFilter filter = new IntentFilter();
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
         mAdapterService.registerReceiver(mBroadcastReceiver, filter);
         Looper looper = thread.getLooper();
-        mHandler = new BapBroadcastMessageHandler(looper);
+        mHandler = new BroadcastMessageHandler(looper);
         mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
-        mBapBase = new BapBase();
-        mBapBisInfo = new ArrayList<>();
+        mBroadcastBase = new BroadcastBase();
+        mBisInfo = new ArrayList<>();
         //mBroadcastAdvertiser = new BroadcastAdvertiser();
-        setBapBroadcastService(this);
-        mBapBADevice = mAdapter.getRemoteDevice(mBapBAAddress);
+        setBroadcastService(this);
+        mBroadcastDevice = mAdapter.getRemoteDevice(mBroadcastAddress);
         mTrackMetadata = new TrackMetadata(null);
 
         mActiveDeviceManager = ActiveDeviceManagerService.get(this);
         DeviceProfileMap dpm = DeviceProfileMap.getDeviceProfileMapInstance();
-        dpm.profileConnectionUpdate(mBapBADevice, ApmConst.AudioFeatures.BROADCAST_AUDIO, ApmConst.AudioProfiles.BROADCAST_LE, true);
+        dpm.profileConnectionUpdate(mBroadcastDevice, ApmConst.AudioFeatures.BROADCAST_AUDIO, ApmConst.AudioProfiles.BROADCAST_LE, true);
 
         //Get current codec and call native init
         return true;
@@ -245,7 +245,7 @@ public class BapBroadcastService extends ProfileService {
         boolean ba_test = SystemProperties.getBoolean("persist.vendor.btstack.batest",false);
         if (ba_test) {
             Log.d(TAG,"startAdvTest!!!");
-            EnableBapBroadcast(null);
+            EnableBroadcast(null);
         }
     }
     private BroadcastReceiver mBroadcastReceiver = new BroadcastReceiver() {
@@ -267,22 +267,22 @@ public class BapBroadcastService extends ProfileService {
     @Override
     protected boolean stop() {
         Log.i(TAG, "stop()");
-        if (sBapBroadcastService == null) {
+        if (sBroadcastService == null) {
             Log.w(TAG, "stop() called before start()");
             return true;
         }
         notifyBroadcastEnabled(false);
         if (mIsAdvertising) {
-           mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+           mBroadcastAdvertiser.stopBroadcastAdvertising();
         }
         mAdapterService = null;
-        mBapBroadcastNativeInterface = null;
+        mBroadcastNativeInterface = null;
         mAudioManager = null;
         Looper looper = mHandler.getLooper();
         if (looper != null) {
             looper.quit();
         }
-        setBapBroadcastService(null);
+        setBroadcastService(null);
         return true;
     }
 
@@ -290,41 +290,41 @@ public class BapBroadcastService extends ProfileService {
     protected void cleanup() {
         Log.i(TAG, "cleanup()");
     }
-    public static synchronized BapBroadcastService getBapBroadcastService() {
-        if (sBapBroadcastService == null) {
-            Log.w(TAG, "getBapBroadcastService(): service is null");
+    public static synchronized BroadcastService getBroadcastService() {
+        if (sBroadcastService == null) {
+            Log.w(TAG, "getBroadcastService(): service is null");
             return null;
         }
-        if (!sBapBroadcastService.isAvailable()) {
-            Log.w(TAG, "getBapBroadcastService(): service is not available");
+        if (!sBroadcastService.isAvailable()) {
+            Log.w(TAG, "getBroadcastService(): service is not available");
             return null;
         }
-        return sBapBroadcastService;
+        return sBroadcastService;
     }
 
-    /** Handles BapBroadcast messages. */
-    private final class BapBroadcastMessageHandler extends Handler {
-        private BapBroadcastMessageHandler(Looper looper) {
+    /** Handles Broadcast messages. */
+    private final class BroadcastMessageHandler extends Handler {
+        private BroadcastMessageHandler(Looper looper) {
             super(looper);
         }
         @Override
         public void handleMessage(Message msg) {
-            Log.v(TAG, "BapBroadcastMessageHandler: received message=" + msg.what);
+            Log.v(TAG, "BroadcastMessageHandler: received message=" + msg.what);
             int prev_state;
             switch (msg.what) {
                 case MSG_ENABLE_BROADCAST:
                     //int prev_state;
-                    synchronized (mBapBroadcastLock) {
+                    synchronized (mBroadcastLock) {
                         if (VDBG) {
                             Log.i(TAG, "Setting broadcast state to ENABLING");
                         }
                         prev_state = mBroadcastState;
-                        mBroadcastState = BluetoothBapBroadcast.STATE_ENABLING;
+                        mBroadcastState = BluetoothBroadcast.STATE_ENABLING;
                     }
                     //start adv
                     broadcastState(mBroadcastState, prev_state);
-                    mBapBroadcastNativeInterface.enableBroadcast(mCodecConfig);
-                    mBroadcastAdvertiser.startBapBroadcastAdvertising();
+                    mBroadcastNativeInterface.enableBroadcast(mCodecConfig);
+                    mBroadcastAdvertiser.startBroadcastAdvertising();
                   break;
                 case MSG_DISABLE_BROADCAST:
                     //int prev_state;
@@ -333,20 +333,20 @@ public class BapBroadcastService extends ProfileService {
                         Log.e(TAG, "Broadcast is not advertising");
                         break;
                     }
-                    synchronized(mBapBroadcastLock) {
+                    synchronized(mBroadcastLock) {
                         if (VDBG) {
-                            Log.i(TAG,"Disabling bap broadcast, setting state to DISABLING");
+                            Log.i(TAG,"Disabling broadcast, setting state to DISABLING");
                         }
                         prev_state = mBroadcastState;
-                        mBroadcastState = BluetoothBapBroadcast.STATE_DISABLING;
+                        mBroadcastState = BluetoothBroadcast.STATE_DISABLING;
                     }
                     broadcastState(mBroadcastState, prev_state);
-                    mBapBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
-                    //mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+                    mBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
+                    //mBroadcastAdvertiser.stopBroadcastAdvertising();
                   break;
                 case MSG_SET_ENCRYPTION_KEY:
                     //int length = msg.arg1;
-                    mBapBroadcastNativeInterface.SetEncryptionKey(mEncryptionEnabled, mEncryptionLength);
+                    mBroadcastNativeInterface.SetEncryptionKey(mEncryptionEnabled, mEncryptionLength);
                     if (mEncryptionLength == 0) {
                         for(int i = 0; i < mDefaultEncryptionLength; i++) {
                             BigBroadcastCode[i] = 0x00;
@@ -355,7 +355,7 @@ public class BapBroadcastService extends ProfileService {
                     }
                   break;
                 case MSG_GET_ENCRYPTION_KEY: {
-                    mEncryptionString = mBapBroadcastNativeInterface.GetEncryptionKey();
+                    mEncryptionString = mBroadcastNativeInterface.GetEncryptionKey();
                     if (mEncryptionString == null) {
                         Log.e(TAG,"MSG_GET_ENCRYPTION_KEY: mEncryptionString null");
                         for (int i = 0; i < mDefaultEncryptionLength; i++) {
@@ -380,7 +380,7 @@ public class BapBroadcastService extends ProfileService {
                     }
                     //TODO: Stub to test encryption key creation, to be removed
                     //Log.i(TAG,"calling setencryptionkey");
-                    //mBapBroadcastNativeInterface.SetEncryptionKey(4);
+                    //mBroadcastNativeInterface.SetEncryptionKey(4);
                     broadcastEncryptionkeySet();
                   }
                   break;
@@ -388,8 +388,8 @@ public class BapBroadcastService extends ProfileService {
                   break;
                 case MSG_SET_BROADCAST_ACTIVE:
                   // Call native layer to set broadcast active
-                    //mBapBroadcastNativeInterface.setActiveDevice(true, mAdvertisingSet.getAdvertiserId());
-                    //setActiveDevice(mBapBADevice);
+                    //mBroadcastNativeInterface.setActiveDevice(true, mAdvertisingSet.getAdvertiserId());
+                    //setActiveDevice(mBroadcastDevice);
                     notifyBroadcastEnabled(true);
                   break;
                 case MSG_RESET_ENCRYPTION_FLAG_TIMEOUT:
@@ -397,47 +397,47 @@ public class BapBroadcastService extends ProfileService {
                     mEncKeyRefreshed = false;
                   break;
                 case MSG_FROM_NATIVE_BROADCAST_STATE:
-                    synchronized(mBapBroadcastLock) {
+                    synchronized(mBroadcastLock) {
                           prev_state = mBroadcastState;
                           mBroadcastState = msg.arg1;
                           if (VDBG) {
                               Log.i(TAG,"New broadcast state: " + mBroadcastState);
                           }
                     }
-                    if (mBroadcastState == BluetoothBapBroadcast.STATE_DISABLED) {
+                    if (mBroadcastState == BluetoothBroadcast.STATE_DISABLED) {
                         if (goingDown) {
                             notifyBroadcastEnabled(false);
                         }
                         mBIGHandle = -1;
-                        mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+                        mBroadcastAdvertiser.stopBroadcastAdvertising();
                         break;
                     }
                     if (prev_state != mBroadcastState)
                         broadcastState(mBroadcastState, prev_state);
                   break;
                 case MSG_ADV_DATA_SET:
-                    synchronized (mBapBroadcastLock) {
+                    synchronized (mBroadcastLock) {
                         if (VDBG) {
                             Log.i(TAG, "Setting broadcast state to ENABLING");
                         }
                         prev_state = mBroadcastState;
-                        mBroadcastState = BluetoothBapBroadcast.STATE_ENABLED;
+                        mBroadcastState = BluetoothBroadcast.STATE_ENABLED;
                     }
                     broadcastState(mBroadcastState, prev_state);
                   break;
                 case MSG_SET_AUDIO_PATH:
-                  //mBapBroadcastNativeInterface.SetupAudioPath(true,mAdvertisingSet.getAdvertiserId(),mBIGHandle,mNumBises,bis_handles);
+                  //mBroadcastNativeInterface.SetupAudioPath(true,mAdvertisingSet.getAdvertiserId(),mBIGHandle,mNumBises,bis_handles);
                   break;
                 case MSG_FROM_NATIVE_CODEC_STATE:
                     mCodecStatus = (BluetoothCodecStatus)msg.obj;
                     if (IsCodecConfigChanged(mCodecStatus.getCodecConfig())) {
-                        mBapCodecConfig.updateBapCodecConfig(mCodecStatus.getCodecConfig());
-                        mBapBase.populateBase();
+                        mBroadcastCodecConfig.updateBroadcastCodecConfig(mCodecStatus.getCodecConfig());
+                        mBroadcastBase.populateBase();
                         mBroadcastAdvertiser.updatePAwithBase();
                     }
                     broadcastCodecConfig(mCodecStatus);
                     mMediaAudio = MediaAudio.get();
-                    mMediaAudio.onCodecConfigChange(mBapBADevice, mCodecStatus, ApmConst.AudioProfiles.BROADCAST_LE);
+                    mMediaAudio.onCodecConfigChange(mBroadcastDevice, mCodecStatus, ApmConst.AudioProfiles.BROADCAST_LE);
                   break;
                 case MSG_FROM_NATIVE_ENCRYPTION_KEY: {
                     mEncryptionString = (String)msg.obj;
@@ -467,13 +467,13 @@ public class BapBroadcastService extends ProfileService {
                     if (set) {
                         Log.d(TAG, "BIG created: " + mBIGHandle + "with no of bises: " + mNumBises);
                         mNumBises = mNumBises * mNumSubGrps;
-                        mBapBase.populateBase();
+                        mBroadcastBase.populateBase();
                         mBroadcastAdvertiser.updatePAwithBase();
                     } else {
                         Log.d(TAG, "BIG terminated");
                         mBIGHandle = -1;
-                        //Clean up mBapBisInfo List
-                        mBapBisInfo.clear();
+                        //Clean up mBisInfo List
+                        mBisInfo.clear();
                     }
                     break;
                 case MSG_FROM_NATIVE_BROADCAST_AUDIO_STATE:
@@ -484,7 +484,7 @@ public class BapBroadcastService extends ProfileService {
                     break;
                 case MSG_UPDATE_BROADCAST_STATE:
                     prev_state = msg.arg1;
-                    mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                    mBroadcastState = BluetoothBroadcast.STATE_DISABLED;
                     Log.d(TAG,"MSG_UPDATE_BROADCAST_STATE");
                     broadcastState(mBroadcastState, prev_state);
                     break;
@@ -500,7 +500,7 @@ public class BapBroadcastService extends ProfileService {
         if (DBG) {
             Log.d(TAG, "Broadcasting broadcastState: " + state);
         }
-        Intent intent = new Intent(BluetoothBapBroadcast.ACTION_BAP_BROADCAST_STATE_CHANGED);
+        Intent intent = new Intent(BluetoothBroadcast.ACTION_BROADCAST_STATE_CHANGED);
         intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, prev_state);
         intent.putExtra(BluetoothProfile.EXTRA_STATE, state);
         sendBroadcast(intent, ProfileService.BLUETOOTH_PERM);
@@ -511,7 +511,7 @@ public class BapBroadcastService extends ProfileService {
         }
         Intent intent = new Intent(BluetoothA2dp.ACTION_CODEC_CONFIG_CHANGED);
         intent.putExtra(BluetoothCodecStatus.EXTRA_CODEC_STATUS, codecStatus);
-        intent.putExtra(BluetoothDevice.EXTRA_DEVICE, mBapBADevice);
+        intent.putExtra(BluetoothDevice.EXTRA_DEVICE, mBroadcastDevice);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                         | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
         //sendBroadcast(intent, A2dpService.BLUETOOTH_PERM);
@@ -521,7 +521,7 @@ public class BapBroadcastService extends ProfileService {
         if (DBG) {
             Log.d(TAG, "broadcastEncryptionkeySet");
         }
-        Intent intent = new Intent(BluetoothBapBroadcast.ACTION_BAP_BROADCAST_ENCRYPTION_KEY_GENERATED);
+        Intent intent = new Intent(BluetoothBroadcast.ACTION_BROADCAST_ENCRYPTION_KEY_GENERATED);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT
                         | Intent.FLAG_RECEIVER_INCLUDE_BACKGROUND);
         sendBroadcast(intent, ProfileService.BLUETOOTH_PERM);
@@ -530,7 +530,7 @@ public class BapBroadcastService extends ProfileService {
     private void broadcastAudioState(int newState, int prevState) {
         Log.d(TAG, "broadcastAudioState: State:" + audioStateToString(prevState)
                 + "->" + audioStateToString(newState));
-        Intent intent = new Intent(BluetoothBapBroadcast.ACTION_BAP_BROADCAST_AUDIO_STATE_CHANGED);
+        Intent intent = new Intent(BluetoothBroadcast.ACTION_BROADCAST_AUDIO_STATE_CHANGED);
         intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, prevState);
         intent.putExtra(BluetoothProfile.EXTRA_STATE, newState);
         intent.addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY_BEFORE_BOOT);
@@ -539,9 +539,9 @@ public class BapBroadcastService extends ProfileService {
 
     private static String audioStateToString(int state) {
         switch (state) {
-            case BluetoothBapBroadcast.STATE_PLAYING:
+            case BluetoothBroadcast.STATE_PLAYING:
                 return "PLAYING";
-            case BluetoothBapBroadcast.STATE_NOT_PLAYING:
+            case BluetoothBroadcast.STATE_NOT_PLAYING:
                 return "NOT_PLAYING";
             default:
                 break;
@@ -581,7 +581,7 @@ public class BapBroadcastService extends ProfileService {
         int index = broadcast_supported_config.indexOf(config_id);
         int sr;
         long codecspecific1, codecspecific2;
-        String isMono = SystemProperties.get("persist.vendor.btstack.enable.bap_ba_mono");
+        String isMono = SystemProperties.get("persist.vendor.btstack.enable.broadcast_mono");
         Log.d(TAG,"buildCodecConfig:" + config_id + " index: " + index);
         switch(index) {
             case 0: //16_2
@@ -649,40 +649,40 @@ public class BapBroadcastService extends ProfileService {
                                       channel, codecspecific1, codecspecific2, 0, 0);
         return cc;
     }
-    private static synchronized void setBapBroadcastService(BapBroadcastService instance) {
+    private static synchronized void setBroadcastService(BroadcastService instance) {
         if (DBG) {
-            Log.d(TAG, "setBapBroadcastService(): set to: " + instance);
+            Log.d(TAG, "setBroadcastService(): set to: " + instance);
         }
-        sBapBroadcastService = instance;
+        sBroadcastService = instance;
     }
 
     private void cleanup_broadcast() {
-        if (DBG) Log.d (TAG, "EnableBapBroadcast");
-        synchronized (mBapBroadcastLock) {
+        if (DBG) Log.d (TAG, "cleanup_broadcast");
+        synchronized (mBroadcastLock) {
             if (mIsAdvertising) {
-                mBapBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
-                mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+                mBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
+                mBroadcastAdvertiser.stopBroadcastAdvertising();
                 int prev_state = mBroadcastState;
-                mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                mBroadcastState = BluetoothBroadcast.STATE_DISABLED;
                 broadcastState(mBroadcastState, prev_state);
             }
         }
     }
-    public boolean EnableBapBroadcast(String packageName) {
-        if (DBG) Log.d (TAG, "EnableBapBroadcast");
+    public boolean EnableBroadcast(String packageName) {
+        if (DBG) Log.d (TAG, "EnableBroadcast");
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
-        if (mBroadcastState != BluetoothBapBroadcast.STATE_DISABLED) {
+        if (mBroadcastState != BluetoothBroadcast.STATE_DISABLED) {
             return false;
         }
         Message msg = mHandler.obtainMessage(MSG_ENABLE_BROADCAST);
         mHandler.sendMessage(msg);
         return true;
     }
-    public boolean DisableBapBroadcast(String packageName) {
-        if (DBG) Log.d (TAG, "DisableBapBroadcast: state " + mBroadcastState);
+    public boolean DisableBroadcast(String packageName) {
+        if (DBG) Log.d (TAG, "DisableBroadcast: state " + mBroadcastState);
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
-        if (mBroadcastState == BluetoothBapBroadcast.STATE_DISABLING ||
-            mBroadcastState == BluetoothBapBroadcast.STATE_DISABLED) {
+        if (mBroadcastState == BluetoothBroadcast.STATE_DISABLING ||
+            mBroadcastState == BluetoothBroadcast.STATE_DISABLED) {
             return true;
         }
         Message msg = mHandler.obtainMessage(MSG_DISABLE_BROADCAST);
@@ -706,8 +706,8 @@ public class BapBroadcastService extends ProfileService {
         if (!use_existing) {
             Log.d (TAG,"Generate new ecrytpion key of lenght = " + enc_len);
             mEncryptionLength = enc_len;
-            if (mBroadcastState == BluetoothBapBroadcast.STATE_ENABLED ||
-                mBroadcastState == BluetoothBapBroadcast.STATE_STREAMING) {
+            if (mBroadcastState == BluetoothBroadcast.STATE_ENABLED ||
+                mBroadcastState == BluetoothBroadcast.STATE_STREAMING) {
                 mEncKeyRefreshed = true;
                 Message msg = mHandler.obtainMessage(MSG_RESET_ENCRYPTION_FLAG_TIMEOUT);
                 mHandler.sendMessageDelayed(msg, 1000);
@@ -722,62 +722,62 @@ public class BapBroadcastService extends ProfileService {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
         return BigBroadcastCode;
     }
-    public int GetBapBroadcastStatus(String packageName) {
-        if (DBG) Log.d (TAG,"GetBapBroadcastStatus: state = " + mBroadcastState + " package name = " + packageName);
+    public int GetBroadcastStatus(String packageName) {
+        if (DBG) Log.d (TAG,"GetBroadcastStatus: state = " + mBroadcastState + " package name = " + packageName);
         return mBroadcastState;
     }
-    public boolean isBapBroadcastActive() {
-        if (DBG) Log.d (TAG,"isBapBroadcastActive");
-        if (mBapBADeviceIsActive == false) {
-            Log.d (TAG,"isBapBroadcastActive: Broadcast is transitioning to off");
+    public boolean isBroadcastActive() {
+        if (DBG) Log.d (TAG,"isBroadcastActive");
+        if (mBroadcastDeviceIsActive == false) {
+            Log.d (TAG,"isBroadcastActive: Broadcast is turned to off");
             return false;
         }
-        return ((mBroadcastState == BluetoothBapBroadcast.STATE_ENABLED) ||
-                (mBroadcastState == BluetoothBapBroadcast.STATE_STREAMING));
+        return ((mBroadcastState == BluetoothBroadcast.STATE_ENABLED) ||
+               (mBroadcastState == BluetoothBroadcast.STATE_STREAMING));
     }
-    public BluetoothDevice getBapBroadcastDevice() {
-        if (DBG) Log.d (TAG,"getBapBroadcastDevice");
-        return mBapBADevice;
+    public BluetoothDevice getBroadcastDevice() {
+        if (DBG) Log.d (TAG,"getBroadcastDevice");
+        return mBroadcastDevice;
     }
-    public String getBapBroadcastAddress() {
-        if (DBG) Log.d (TAG,"getBapBroadcastAddress");
-        return mBapBAAddress;
+    public String getBroadcastAddress() {
+        if (DBG) Log.d (TAG,"getBroadcastAddress");
+        return mBroadcastAddress;
     }
     public boolean isBroadcastStreamingEncrypted() {
         return mEncryptionEnabled;
     }
-    public boolean isBapBroadcastStreaming() {
-        return (mBroadcastState == BluetoothBapBroadcast.STATE_STREAMING);
+    public boolean isBroadcastStreaming() {
+        return (mBroadcastState == BluetoothBroadcast.STATE_STREAMING);
     }
 
-    public String BapBroadcastGetAdvAddress() {
-        if (DBG) Log.d (TAG,"BapBroadcastGetAdvAddress: " + mAdvAddress);
+    public String BroadcastGetAdvAddress() {
+        if (DBG) Log.d (TAG,"BroadcastGetAdvAddress: " + mAdvAddress);
         return mAdvAddress;
     }
 
-    public int BapBroadcastGetAdvAddrType() {
+    public int BroadcastGetAdvAddrType() {
         return mAdvAddressType;
     }
 
-    public int BapBroadcatGetAdvHandle() {
+    public int BroadcatGetAdvHandle() {
         //check if advertising
         return mAdvertisingSet.getAdvertiserId();
     }
 
-    public List<BapBisInfo> BapBroadcastGetBisInfo() {
-        if (isBapBroadcastStreaming()) {
-            return mBapBisInfo;
+    public List<BisInfo> BroadcastGetBisInfo() {
+        if (isBroadcastStreaming()) {
+            return mBisInfo;
         }
-        Log.d(TAG,"BapBroadcastGetBisInfo: Broadcast is not active");
-        return mBapBisInfo;
+        Log.d(TAG,"BroadcastGetBisInfo: Broadcast is not active");
+        return mBisInfo;
     }
 
-    public byte[] BapBroadcastGetMetadata() {
-        if (isBapBroadcastStreaming()) {
-            return mBapBase.getMetadataContext();
+    public byte[] BroadcastGetMetadata() {
+        if (isBroadcastStreaming()) {
+            return mBroadcastBase.getMetadataContext();
         }
-        Log.d(TAG,"BapBroadcastGetMetadata: Broadcast is not active");
-        return mBapBase.getMetadataContext();
+        Log.d(TAG,"BroadcastGetMetadata: Broadcast is not active");
+        return mBroadcastBase.getMetadataContext();
     }
     public void setCodecPreference(String config_id, int ch_mode) {
         if (isCodecConfigValid(config_id)) {
@@ -790,9 +790,9 @@ public class BapBroadcastService extends ProfileService {
             Log.e(TAG, "setCodecPreference: Invalid codec for broadcast mode: " + newConfig.getCodecType());
             return;
         }
-        //mBapCodecConfig.updateBapCodecConfig(newConfig);
-        if (mBroadcastState != BluetoothBapBroadcast.STATE_DISABLED)
-            mBapBroadcastNativeInterface.setCodecConfigPreference(mAdvertisingSet.getAdvertiserId(),newConfig);
+        //mBroadcastCodecConfig.updateCodecConfig(newConfig);
+        if (mBroadcastState != BluetoothBroadcast.STATE_DISABLED)
+            mBroadcastNativeInterface.setCodecConfigPreference(mAdvertisingSet.getAdvertiserId(),newConfig);
     }
     public void GetEncryptionKeyFromNative() {
         Log.e(TAG,"GetEncryptionKeyFromNative");
@@ -803,7 +803,7 @@ public class BapBroadcastService extends ProfileService {
     }
     /* LE HAP broadcast hooks */
     public boolean startHAPBroadcast() {
-        if (isBapBroadcastActive()) {
+        if (isBroadcastActive()) {
         //TODO: update codec config with HAP HQ mode
         //Terminate BIG if created
         //Notify codec config change to stack
@@ -827,19 +827,19 @@ public class BapBroadcastService extends ProfileService {
     public void removeActiveDevice() {
         if (DBG) Log.d (TAG,"removeActiveDevice");
         //int [] bis_handles = {-1, -1};
-        if (mBapBADeviceIsActive == false) {
-            Log.d (TAG,"removeActiveDevice: mBapBADeviceIsActive is false, already removed");
+        if (mBroadcastDeviceIsActive == false) {
+            Log.d (TAG,"removeActiveDevice: mBADeviceIsActive is false, already removed");
             return;
         }
-        mBapBADeviceIsActive = false;
-        synchronized (mBapBroadcastLock) {
+        mBroadcastDeviceIsActive = false;
+        synchronized (mBroadcastLock) {
             if (mIsAdvertising &&
-               (mBroadcastState == BluetoothBapBroadcast.STATE_ENABLED ||
-                mBroadcastState == BluetoothBapBroadcast.STATE_STREAMING)) {
-                mBapBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
-                //mBroadcastAdvertiser.stopBapBroadcastAdvertising();
+               (mBroadcastState == BluetoothBroadcast.STATE_ENABLED ||
+                mBroadcastState == BluetoothBroadcast.STATE_STREAMING)) {
+                mBroadcastNativeInterface.disableBroadcast(mAdvertisingSet.getAdvertiserId());
+                //mBroadcastAdvertiser.stopBroadcastAdvertising();
             }
-            if (!mBapBroadcastNativeInterface.setActiveDevice(false, mAdvertisingSet.getAdvertiserId())) {
+            if (!mBroadcastNativeInterface.setActiveDevice(false, mAdvertisingSet.getAdvertiserId())) {
                 Log.d(TAG,"SetActiveNative failed");
             }
         }
@@ -848,8 +848,8 @@ public class BapBroadcastService extends ProfileService {
 
     public BluetoothCodecStatus getCodecStatus() {
         if (DBG) Log.d (TAG,"getCodecStatus");
-        BluetoothCodecConfig[] mBapBACodecConfig = {mCodecConfig};
-        return (new BluetoothCodecStatus(mCodecConfig, mBapBACodecConfig, mBapBACodecConfig));
+        BluetoothCodecConfig[] mBroadcastCodecConfig = {mCodecConfig};
+        return (new BluetoothCodecStatus(mCodecConfig, mBroadcastCodecConfig, mBroadcastCodecConfig));
     }
     public int setActiveDevice(BluetoothDevice device) {
         if (DBG) Log.d (TAG,"setActiveDevice");
@@ -857,15 +857,15 @@ public class BapBroadcastService extends ProfileService {
             removeActiveDevice();
             return ActiveDeviceManagerService.SHO_SUCCESS;
         }
-        if (!Objects.equals(device, mBapBADevice)) {
+        if (!Objects.equals(device, mBroadcastDevice)) {
             Log.d(TAG,"setActiveDevice: Not a Broadcast device");
             return ActiveDeviceManagerService.SHO_FAILED;
         }
-        if (!mBapBroadcastNativeInterface.setActiveDevice(true, mAdvertisingSet.getAdvertiserId())) {
+        if (!mBroadcastNativeInterface.setActiveDevice(true, mAdvertisingSet.getAdvertiserId())) {
             Log.d(TAG,"SetActiveNative failed");
             return ActiveDeviceManagerService.SHO_FAILED;
         }
-        mBapBADeviceIsActive = true;
+        mBroadcastDeviceIsActive = true;
 
         return ActiveDeviceManagerService.SHO_SUCCESS;
     }
@@ -874,7 +874,7 @@ public class BapBroadcastService extends ProfileService {
         if (DBG) Log.d (TAG,"notifyBroadcastEnabled: " + enabled);
         ActiveDeviceManagerService activeDeviceManager = ActiveDeviceManagerService.get();
         if (enabled)
-            activeDeviceManager.enableBroadcast(mBapBADevice);
+            activeDeviceManager.enableBroadcast(mBroadcastDevice);
         else
             activeDeviceManager.disableBroadcast();
     }
@@ -883,10 +883,10 @@ public class BapBroadcastService extends ProfileService {
         if (DBG) Log.d (TAG,"updateMetadataFromAvrcp");
         mTrackMetadata = new TrackMetadata(data);
     }
-    public void messageFromNative(BapBroadcastStackEvent event) {
+    public void messageFromNative(BroadcastStackEvent event) {
         if (DBG) Log.d (TAG,"messageFromNative: event " + event);
         switch(event.type) {
-            case BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED:
+            case BroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED:
                 {
                     Message msg =
                         mHandler.obtainMessage(MSG_FROM_NATIVE_BROADCAST_STATE,
@@ -894,7 +894,7 @@ public class BapBroadcastService extends ProfileService {
                     mHandler.sendMessage(msg);
                 }
                 break;
-            case BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED:
+            case BroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED:
                 {
                     Message msg =
                         mHandler.obtainMessage(MSG_FROM_NATIVE_BROADCAST_AUDIO_STATE,
@@ -902,7 +902,7 @@ public class BapBroadcastService extends ProfileService {
                     mHandler.sendMessage(msg);
                 }
                 break;
-            case BapBroadcastStackEvent.EVENT_TYPE_CODEC_CONFIG_CHANGED:
+            case BroadcastStackEvent.EVENT_TYPE_CODEC_CONFIG_CHANGED:
                 {
                     Message msg =
                         mHandler.obtainMessage(MSG_FROM_NATIVE_CODEC_STATE);
@@ -910,7 +910,7 @@ public class BapBroadcastService extends ProfileService {
                     mHandler.sendMessage(msg);
                 }
                 break;
-            case BapBroadcastStackEvent.EVENT_TYPE_ENC_KEY_GENERATED:
+            case BroadcastStackEvent.EVENT_TYPE_ENC_KEY_GENERATED:
                 {
                     Message msg =
                         mHandler.obtainMessage(MSG_FROM_NATIVE_ENCRYPTION_KEY);
@@ -918,7 +918,7 @@ public class BapBroadcastService extends ProfileService {
                     mHandler.sendMessage(msg);
                 }
                 break;
-            case BapBroadcastStackEvent.EVENT_TYPE_SETUP_BIG:
+            case BroadcastStackEvent.EVENT_TYPE_SETUP_BIG:
                 {
                     mBIGHandle =  event.bigHandle;
                     mNumBises = event.NumBises;
@@ -953,14 +953,14 @@ public class BapBroadcastService extends ProfileService {
     class BroadcastAdvertiser {
       public BroadcastAdvertiser() {
           Log.i(TAG,"BroadcastAdvertiser");
-          mCallback = new BapBroadcastAdvertiserCallback();
+          mCallback = new BroadcastAdvertiserCallback();
           mAdvertiser = mBluetoothAdapter.getBluetoothLeAdvertiser();
           if (mAdvertiser == null) {
               Log.e(TAG, "BroadcastAdvertiser: mAdvertiser is null");
           }
       }
-      public void startBapBroadcastAdvertising() {
-          Log.i(TAG,"startBapBroadcastAdvertising");
+      public void startBroadcastAdvertising() {
+          Log.i(TAG,"startBroadcastAdvertising");
           AdvertisingSetParameters.Builder adv_param =
                          new AdvertisingSetParameters.Builder();
           adv_param.setLegacyMode(false);
@@ -978,20 +978,20 @@ public class BapBroadcastService extends ProfileService {
           Log.i(TAG,"Calling startAdvertisingSet");
           mAdvertiser.startAdvertisingSet(adv_param.build(), AdvData, null, periodic_param.build(), PeriodicData, 0, 0, mCallback);
       }
-      public void stopBapBroadcastAdvertising() {
-          Log.i(TAG,"stopBapBroadcastAdvertising");
+      public void stopBroadcastAdvertising() {
+          Log.i(TAG,"stopBroadcastAdvertising");
           if (mAdvertiser != null)
               mAdvertiser.stopAdvertisingSet(mCallback);
       }
 
       public void updatePAwithBase() {
           Log.i(TAG,"updatePAwithBase");
-          AdvertiseData PeriodicData = new AdvertiseData.Builder().addServiceData(new ParcelUuid(BASIC_AUDIO_UUID), mBapBase.getBapBaseInfo()).build();
+          AdvertiseData PeriodicData = new AdvertiseData.Builder().addServiceData(new ParcelUuid(BASIC_AUDIO_UUID), mBroadcastBase.getBroadcastBaseInfo()).build();
           mAdvertisingSet.setPeriodicAdvertisingData(PeriodicData);
       }
     }
 
-    private class BapBroadcastAdvertiserCallback extends AdvertisingSetCallback {
+    private class BroadcastAdvertiserCallback extends AdvertisingSetCallback {
         @Override
         public void onAdvertisingSetStarted(AdvertisingSet advertisingSet, int txPower,
                                          int status) {
@@ -1000,14 +1000,14 @@ public class BapBroadcastService extends ProfileService {
             if (status != BluetoothGatt.GATT_SUCCESS) {
                 Log.e(TAG,"Failed to start Broadcast Advertisement");
                 int prev_state = mBroadcastState;
-                mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                mBroadcastState = BluetoothBroadcast.STATE_DISABLED;
                 broadcastState(mBroadcastState,prev_state);
             }
             if (status == BluetoothGatt.GATT_SUCCESS) {
                 mAdvertisingSet = advertisingSet;
                 mIsAdvertising = true;
                 int prev_state = mBroadcastState;
-                mBroadcastState = BluetoothBapBroadcast.STATE_ENABLED;
+                mBroadcastState = BluetoothBroadcast.STATE_ENABLED;
                 Log.i(TAG,"onAdvertisingSetStarted: adv_id = " + advertisingSet.getAdvertiserId() + "copied id = " + mAdvertisingSet.getAdvertiserId());
                 broadcastState(mBroadcastState,prev_state);
                 if (mHandler.hasMessages(MSG_RESET_ENCRYPTION_FLAG_TIMEOUT)) {
@@ -1029,7 +1029,7 @@ public class BapBroadcastService extends ProfileService {
                     default:
                         Log.e(TAG,"channel mode unknown");
                 }
-                mBapBase.populateBase();
+                mBroadcastBase.populateBase();
                 mBroadcastAdvertiser.updatePAwithBase();
                 mAdvertisingSet.getOwnAddress();
             }
@@ -1042,11 +1042,11 @@ public class BapBroadcastService extends ProfileService {
             int prev_state = mBroadcastState;
             if (goingDown) {
                 Message msg = mHandler.obtainMessage(MSG_UPDATE_BROADCAST_STATE,
-                               BluetoothBapBroadcast.STATE_DISABLING);
+                               BluetoothBroadcast.STATE_DISABLING);
                 mHandler.sendMessageDelayed(msg,500);
                 goingDown = false;
             } else {
-                mBroadcastState = BluetoothBapBroadcast.STATE_DISABLED;
+                mBroadcastState = BluetoothBroadcast.STATE_DISABLED;
                 broadcastState(mBroadcastState, prev_state);
             }
         }
@@ -1083,7 +1083,7 @@ public class BapBroadcastService extends ProfileService {
         }
 
     }
-    class BapBase {
+    class BroadcastBase {
         private final int LC3_SAMPLE_RATE_8000 = 0x01;
         private final int LC3_SAMPLE_RATE_16000 = 0x02;
         private final int LC3_SAMPLE_RATE_24000 = 0x03;
@@ -1132,10 +1132,10 @@ public class BapBroadcastService extends ProfileService {
         long LC3_CODEC_ID = 0x0000000007;
         byte mCodecConfigLength = 0x10; //to be changed
         byte mMediaContextType = 0x10;
-        byte [] BapBaseArray = null;
+        byte [] BroadcastBaseArray = null;
         //Metadata AD type
         //Metadata
-      public BapBase() {
+      public BroadcastBase() {
           //mccid = 0;
           //int presentationDelay = 0x000014;
           mPresentationDelay = intTobyteArray(presentationDelay, 3);
@@ -1156,8 +1156,8 @@ public class BapBroadcastService extends ProfileService {
           mMetadataContext[index++] = (byte)0x01; //Value Music
           mNumSubgroups[0] = (byte)mNumSubGrps; // only one set of broadcast is supported.
       }
-      public byte [] getBapBaseInfo() {
-          return BapBaseArray;
+      public byte [] getBroadcastBaseInfo() {
+          return BroadcastBaseArray;
       }
       public void updateBIGhandle(int handle) {
           mBIGHandle = handle;
@@ -1319,7 +1319,7 @@ public class BapBroadcastService extends ProfileService {
           ByteStr.write(baseL1, 0, baseL1.length);
           ByteStr.write(baseL2, 0, baseL2.length);
           ByteStr.write(baseL3, 0, baseL3.length);
-          BapBaseArray = ByteStr.toByteArray();
+          BroadcastBaseArray = ByteStr.toByteArray();
       }
       private byte [] populate_level1_base() {
           mPresentationDelay = intTobyteArray(presentationDelay, 3);
@@ -1423,18 +1423,18 @@ public class BapBroadcastService extends ProfileService {
               ByteStr.write(index, 0, index.length);
               ByteStr.write(configlength,0, configlength.length);
               ByteStr.write(config, 0, config.length);
-              mBapBisInfo.add(new BapBisInfo((int)index[0], mCodecId, mCodecSpecificSampleRate, mCodecSpecificFrameDuration,
+              mBisInfo.add(new BisInfo((int)index[0], mCodecId, mCodecSpecificSampleRate, mCodecSpecificFrameDuration,
                               config, mCodecSpecificOctetsPerFrame, mMetadataContext));
           }
           return ByteStr.toByteArray();
       }
     }
-    public class BapBisInfo {
+    public class BisInfo {
         public int BisIndex;
         public byte [] mCodecId = new byte[5];
         public CodecConfigLtv BisCodecConfig;
         public MetadataLtv BisMetadata;
-        public BapBisInfo(int index, byte[] codecId, byte[] CodecSpecificSampleRate, byte[] CodecSpecificFrameDuration,
+        public BisInfo(int index, byte[] codecId, byte[] CodecSpecificSampleRate, byte[] CodecSpecificFrameDuration,
                               byte[] CodecSpecificAudioLocation, byte[] CodecSpecificOctetsPerFrame, byte[] AudioContext) {
             BisIndex = index;
             mCodecId = codecId;
@@ -1481,12 +1481,12 @@ public class BapBroadcastService extends ProfileService {
             return mAudioContext;
         }
     }
-    class BapCodecConfig {
-        public BapCodecConfig() {
+    class BroadcastCodecConfig {
+        public BroadcastCodecConfig() {
         //Default configuration
             int sr, ch_mode;
             long codecspecific1;
-            switch(mBapConfigSettings) {
+            switch(mBroadcastConfigSettings) {
                 case 1:
                     sr = BluetoothCodecConfig.SAMPLE_RATE_16000;
                     ch_mode = BluetoothCodecConfig.CHANNEL_MODE_MONO;
@@ -1544,8 +1544,8 @@ public class BapBroadcastService extends ProfileService {
 
             }
         }
-        public void updateBapCodecConfig(BluetoothCodecConfig newConfig) {
-            if (DBG) Log.d(TAG, "updateBapCodecConfig: " + newConfig);
+        public void updateBroadcastCodecConfig(BluetoothCodecConfig newConfig) {
+            if (DBG) Log.d(TAG, "updateBroadcastCodecConfig: " + newConfig);
             mCodecConfig = newConfig;
         }
     }
@@ -1554,13 +1554,13 @@ public class BapBroadcastService extends ProfileService {
      * Binder object: must be a static class or memory leak may occur.
      */
     @VisibleForTesting
-    static class BluetoothBapBroadcastBinder extends IBluetoothBapBroadcast.Stub
+    static class BluetoothBroadcastBinder extends IBluetoothBroadcast.Stub
             implements IProfileServiceBinder {
-        private BapBroadcastService mService;
+        private BroadcastService mService;
 
-        private BapBroadcastService getService() {
+        private BroadcastService getService() {
             if (!Utils.checkCaller()) {
-                Log.w(TAG, "A2DP call not allowed for non-active user");
+                Log.w(TAG, "Broadcast call not allowed for non-active user");
                 return null;
             }
 
@@ -1570,7 +1570,7 @@ public class BapBroadcastService extends ProfileService {
             return null;
         }
 
-        BluetoothBapBroadcastBinder(BapBroadcastService svc) {
+        BluetoothBroadcastBinder(BroadcastService svc) {
             mService = svc;
         }
 
@@ -1579,16 +1579,16 @@ public class BapBroadcastService extends ProfileService {
             mService = null;
         }
         @Override
-        public boolean SetBapBroadcast(boolean enable, String packageName) {
-            BapBroadcastService service = getService();
+        public boolean SetBroadcast(boolean enable, String packageName) {
+            BroadcastService service = getService();
             if (service == null) {
                 return false;
             }
             if (enable) {
-                return service.EnableBapBroadcast(packageName);
+                return service.EnableBroadcast(packageName);
             }
             else {
-                return service.DisableBapBroadcast(packageName);
+                return service.DisableBroadcast(packageName);
             }
             //return false;
         }
@@ -1596,7 +1596,7 @@ public class BapBroadcastService extends ProfileService {
         @Override
         public boolean SetEncryption(boolean enable, int enc_len, boolean use_existing,
                          String packageName) {
-            BapBroadcastService service = getService();
+            BroadcastService service = getService();
             if (service == null) {
                 return false;
             }
@@ -1605,19 +1605,19 @@ public class BapBroadcastService extends ProfileService {
 
         @Override
         public byte[] GetEncryptionKey(String packageName) {
-            BapBroadcastService service = getService();
+            BroadcastService service = getService();
             if (service == null) {
                 return null;
             }
             return service.GetEncryptionKey(packageName);
         }
         @Override
-        public int GetBapBroadcastStatus(String packageName) {
-            BapBroadcastService service = getService();
+        public int GetBroadcastStatus(String packageName) {
+            BroadcastService service = getService();
             if (service == null) {
-                return BluetoothBapBroadcast.STATE_DISABLED;
+                return BluetoothBroadcast.STATE_DISABLED;
             }
-            return service.GetBapBroadcastStatus(packageName);
+            return service.GetBroadcastStatus(packageName);
         }
     }
 }

@@ -63,7 +63,7 @@ import java.io.IOException;
 import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.BleBroadcastSourceChannel;
 ///*_BMS
-import com.android.bluetooth.bms.BapBroadcastService.BapBisInfo;
+import com.android.bluetooth.broadcast.BroadcastService.BisInfo;
 //_BMS*/
 
 /**
@@ -217,7 +217,7 @@ final class BaseData {
             }
         };
             ///*_BMS
-            BaseData(byte[] metadata, List<BapBisInfo> colocatedBisInfo) {
+            BaseData(byte[] metadata, List<BisInfo> colocatedBisInfo) {
                 if (metadata == null || colocatedBisInfo == null) {
 
                     Log.e(TAG, "BaseData Contruction with Invalid parameters");
@@ -238,7 +238,7 @@ final class BaseData {
                 if (colocatedBisInfo != null) {
                     mNumBISIndicies = colocatedBisInfo.size();
                     for (int i = 0; i < colocatedBisInfo.size(); i++) {
-                        BapBisInfo bisInfo = colocatedBisInfo.get(i);
+                        BisInfo bisInfo = colocatedBisInfo.get(i);
                         BaseInformation b = new BaseInformation();
                         b.level = 3;
                         b.index = (byte)bisInfo.BisIndex;

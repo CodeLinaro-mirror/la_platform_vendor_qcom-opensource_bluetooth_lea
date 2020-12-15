@@ -456,7 +456,7 @@ static JNINativeMethod sMethods[] = {
 
 int register_com_android_bluetooth_bap_broadcast(JNIEnv* env) {
   return jniRegisterNativeMethods(
-      env, "com/android/bluetooth/bms/BapBroadcastNativeInterface", sMethods,
+      env, "com/android/bluetooth/broadcast/BroadcastNativeInterface", sMethods,
       NELEM(sMethods));
 }
 

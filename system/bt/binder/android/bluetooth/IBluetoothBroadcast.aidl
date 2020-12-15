@@ -28,24 +28,18 @@
  */
 package android.bluetooth;
 
-//import android.bluetooth.BluetoothCodecConfig;
-//import android.bluetooth.BluetoothCodecStatus;
 import android.bluetooth.BluetoothDevice;
 
 /**
- * APIs for Bluetooth BAP service
+ * APIs for Bluetooth Broadcast service
  *
  * @hide
  */
-interface IBluetoothBapBroadcast {
+interface IBluetoothBroadcast {
     // Public API
-    boolean SetBapBroadcast(in boolean enable, in String packageName);
-   // boolean DisableBapBroadcast();
+    boolean SetBroadcast(in boolean enable, in String packageName);
     boolean SetEncryption(in boolean enable, in int enc_len,
                           in boolean use_existing, in String packageName);
-  //  boolean SetExistingEncryption(boolean enable);
     byte[] GetEncryptionKey(in String packageName);
-    int GetBapBroadcastStatus(in String packageName);
-  //  boolean isBapBroadcastActive();
-  //  BluetoothCodecStatus getCodecStatus(in BluetoothDevice device);
+    int GetBroadcastStatus(in String packageName);
 }

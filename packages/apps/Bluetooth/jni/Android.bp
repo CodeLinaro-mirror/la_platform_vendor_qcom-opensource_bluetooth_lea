@@ -22,7 +22,7 @@ cc_library_static {
     srcs: [
         "com_android_bluetooth_btservice_AdapterServiceExt.cpp",
         //"com_android_bluetooth_pacs_client.cpp",
-        "com_android_bluetooth_bap_broadcast.cpp",
+        "com_android_bluetooth_broadcast.cpp",
         "com_android_bluetooth_csip_client.cpp",
         "com_android_bluetooth_cap.cpp",
         "com_android_bluetooth_apm.cpp",

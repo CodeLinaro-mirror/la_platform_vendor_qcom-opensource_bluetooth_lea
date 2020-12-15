@@ -4,7 +4,7 @@ filegroup {
     srcs: [
         "android/bluetooth/IBluetoothScanOffloader.aidl",
         "android/bluetooth/IBleBroadcastAudioScanAssistCallback.aidl",
-        "android/bluetooth/IBluetoothBapBroadcast.aidl",
+        "android/bluetooth/IBluetoothBroadcast.aidl",
         "android/bluetooth/IBluetoothVcp.aidl",
     ],
 }

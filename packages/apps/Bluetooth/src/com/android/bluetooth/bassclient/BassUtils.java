@@ -73,13 +73,13 @@ import android.os.RemoteException;
 
 import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.BleBroadcastSourceChannel;
-//import android.bluetooth.BluetoothBapBroadcast;
+//import android.bluetooth.BluetoothBroadcast;
 import android.bluetooth.BluetoothProfile;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import com.android.bluetooth.btservice.ServiceFactory;
 ///*_BMS
-import com.android.bluetooth.bms.BapBroadcastService;
+import com.android.bluetooth.broadcast.BroadcastService;
 //_BMS*/
 import android.bluetooth.BluetoothCodecConfig;
 /*_PACS
@@ -100,7 +100,7 @@ final class BassUtils {
         private BCService mBCService = null;
 
         ///*_BMS
-        private BapBroadcastService mBapBAService = null;
+        private BroadcastService mBAService = null;
         //_BMS*/
         private final String BAAS_UUID = "00008FDD-0000-1000-8000-00805F9B34FB";
         private boolean mIsLocalBMSNotified = false;
@@ -137,7 +137,7 @@ final class BassUtils {
             mLeAudioSourceScanCallbacks = new HashMap<ArrayList<IBleBroadcastAudioScanAssistCallback>, ScanCallback>();
             mBassAutoAssist = new HashMap<BluetoothDevice, ScanCallback>();
             ///*_BMS
-            mBapBAService = mFactory.getBapBroadcastService();
+            mBAService = BroadcastService.getBroadcastService();
             //_BMS*/
         }
 
@@ -183,18 +183,18 @@ final class BassUtils {
                  ret = true;
              }
              log("property isLocalLEAudioBroadcasting returning " + ret);*/
-             ///*_BMS
-             if (mBapBAService == null) {
-                 mBapBAService = mFactory.getBapBroadcastService();
+             ///*_Broadcast
+             if (mBAService == null) {
+                 mBAService = BroadcastService.getBroadcastService();
              }
-             if (mBapBAService != null) {
-                 ret = mBapBAService.isBapBroadcastActive();
-                 //ret = mBapBAService.isBapBroadcastStreaming();
+             if (mBAService != null) {
+                 ret = mBAService.isBroadcastActive();
+                 //ret = mBAService.isBroadcastStreaming();
                 log("local broadcast streaming:" + ret);
              } else {
-                log("BapService is Null");
+                log("BroadcastService is Null");
              }
-             //_BMS*/
+             //_Broadcast*/
              log("isLocalLEAudioBroadcasting returning " + ret);
              return ret;
          }
@@ -272,7 +272,7 @@ final class BassUtils {
                         if (scanRecord != null) {
                             Map<ParcelUuid, byte[]> listOfUuids = scanRecord.getServiceData();
                             if (listOfUuids != null) {
-                                //ParcelUuid bmsUuid = new ParcelUuid(BapBroadcastService.BAAS_UUID);
+                                //ParcelUuid bmsUuid = new ParcelUuid(BroadcastService.BAAS_UUID);
                                 //boolean isBroadcastSource = listOfUuids.containsKey(bmsUuid);
                                 boolean isBroadcastSource = listOfUuids.containsKey(ParcelUuid.fromString(BAAS_UUID));
                                 log( "isBroadcastSource:" + isBroadcastSource);

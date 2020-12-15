@@ -43,7 +43,7 @@ import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
 import com.android.bluetooth.apm.ApmConst;
-import com.android.bluetooth.bms.BapBroadcastService;
+import com.android.bluetooth.broadcast.BroadcastService;
 import android.content.Context;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
@@ -901,24 +901,24 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
 
     class BapBroadcastManager {
         void setCodecPreference(String codecConfig, int channelMode) {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
-            if(mBapBroadcastService != null) {
-                mBapBroadcastService.setCodecPreference(codecConfig, channelMode);
+            BroadcastService mBroadcastService = BroadcastService.getBroadcastService();
+            if(mBroadcastService != null) {
+                mBroadcastService.setCodecPreference(codecConfig, channelMode);
             }
         }
 
         BluetoothCodecStatus getCodecStatus() {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
-            if(mBapBroadcastService != null) {
-                return mBapBroadcastService.getCodecStatus();
+            BroadcastService mBroadcastService = BroadcastService.getBroadcastService();
+            if(mBroadcastService != null) {
+                return mBroadcastService.getCodecStatus();
             }
             return null;
         }
 
         boolean isBapBroadcastActive() {
-            BapBroadcastService mBapBroadcastService = BapBroadcastService.getBapBroadcastService();
-            if(mBapBroadcastService != null) {
-                return mBapBroadcastService.isBapBroadcastActive();
+            BroadcastService mBroadcastService = BroadcastService.getBroadcastService();
+            if(mBroadcastService != null) {
+                return mBroadcastService.isBroadcastActive();
             }
             return false;
         }

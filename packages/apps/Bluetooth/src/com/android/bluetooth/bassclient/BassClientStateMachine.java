@@ -118,7 +118,7 @@ _PACS*/
 
 import com.android.bluetooth.btservice.ServiceFactory;
 ///*_BMS
-import com.android.bluetooth.bms.BapBroadcastService;
+import com.android.bluetooth.broadcast.BroadcastService;
 //_BMS*/
 
 import com.android.internal.annotations.VisibleForTesting;
@@ -209,7 +209,7 @@ final class BassClientStateMachine extends StateMachine {
     BluetoothAdapter mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
     private ServiceFactory mFactory = new ServiceFactory();
     ///*_BMS
-    private BapBroadcastService mBapBAService = null;
+    private BroadcastService mBAService = null;
     //_BMS*/
 
     private final byte[] REMOTE_SCAN_STOP = {00};
@@ -307,7 +307,7 @@ final class BassClientStateMachine extends StateMachine {
         IBluetoothManager managerService = IBluetoothManager.Stub.asInterface(b);
         mPeriodicAdvManager = new PeriodicAdvertisingManager(managerService);
         ///*_BMS
-        mBapBAService = mFactory.getBapBroadcastService();
+        mBAService = BroadcastService.getBroadcastService();
         //_BMS*/
 
         mNoReverse = SystemProperties.getBoolean("persist.vendor.service.bt.nReverse", false);
@@ -504,7 +504,7 @@ final class BassClientStateMachine extends StateMachine {
                 mAutoTriggerred = false;
             }
             ///*_BMS
-            if (mBapBAService == null && mBapBAService.isBapBroadcastActive()) {
+            if (mBAService == null && mBAService.isBroadcastActive()) {
                 Log.e(TAG, "colocated source handle unavailable OR not in streaming");
                 mService.sendBroadcastSourceSelectedCallback(mDevice, null,
                     BleBroadcastAudioScanAssistCallback.BASS_STATUS_COLOCATED_SRC_UNAVAILABLE);
@@ -517,8 +517,8 @@ final class BassClientStateMachine extends StateMachine {
                 colocatedAddress = BluetoothAdapter.getDefaultAdapter().getAddress();
                 colocatedAddressType = 0;
             } else {
-                colocatedAddress = mBapBAService.BapBroadcastGetAdvAddress();
-                colocatedAddressType = mBapBAService.BapBroadcastGetAdvAddrType();
+                colocatedAddress = mBAService.BroadcastGetAdvAddress();
+                colocatedAddressType = mBAService.BroadcastGetAdvAddrType();
             }
             if (colocatedAddress == null) {
                 log("colocatedAddress is null");
@@ -533,13 +533,13 @@ final class BassClientStateMachine extends StateMachine {
 
             //advSid is same as advHandle for collocated case
             mService.updatePAResultsMap(colocatedSrcDevice, colocatedAddressType,
-                mBapBAService.BapBroadcatGetAdvHandle(),
-                mBapBAService.BapBroadcatGetAdvHandle());
-                BaseData localBase = new BaseData(mBapBAService.BapBroadcastGetMetadata(),
-                                 mBapBAService.BapBroadcastGetBisInfo());
+                mBAService.BroadcatGetAdvHandle(),
+                mBAService.BroadcatGetAdvHandle());
+                BaseData localBase = new BaseData(mBAService.BroadcastGetMetadata(),
+                                 mBAService.BroadcastGetBisInfo());
                 localBase.printConsolidated();
                 //Use advHandle to cahce Base
-                mService.updateBASE(mBapBAService.BapBroadcatGetAdvHandle(), localBase);
+                mService.updateBASE(mBAService.BroadcatGetAdvHandle(), localBase);
                 mService.sendBroadcastSourceSelectedCallback(mDevice, localBase.getBroadcastChannels(),
                     BleBroadcastAudioScanAssistCallback.BASS_STATUS_SUCCESS);
             //_BMS*/
@@ -712,14 +712,14 @@ final class BassClientStateMachine extends StateMachine {
         if (mPublicAddrForcSrc) {
             localBroadcasterAddr = BluetoothAdapter.getDefaultAdapter().getAddress();
         } else {
-            if (mBapBAService == null) {
-                mBapBAService = mFactory.getBapBroadcastService();
+            if (mBAService == null) {
+                mBAService = BroadcastService.getBroadcastService();
             }
-            if (mBapBAService == null || mBapBAService.isBapBroadcastActive() != true) {
+            if (mBAService == null || mBAService.isBroadcastActive() != true) {
                 Log.e(TAG, "isAddedBroadcastSourceIsLocal: colocated source handle is unavailable");
                 return false;
             }
-            localBroadcasterAddr = mBapBAService.BapBroadcastGetAdvAddress();
+            localBroadcasterAddr = mBAService.BroadcastGetAdvAddress();
         }
         //_BMS*/
         boolean ret = false;
@@ -739,8 +739,8 @@ final class BassClientStateMachine extends StateMachine {
                 srcInfo.getEncryptionStatus() == BleBroadcastSourceInfo.BROADCAST_ASSIST_ENC_STATE_PIN_NEEDED) {
                 //query the Encryption Key from BMS and update
                 ///*_BMS
-                byte[] colocatedBcastCode = mBapBAService.GetEncryptionKey(null);
-                if (mBapBAService.isBroadcastStreamingEncrypted() == false) {
+                byte[] colocatedBcastCode = mBAService.GetEncryptionKey(null);
+                if (mBAService.isBroadcastStreamingEncrypted() == false) {
                     Log.e(TAG, "seem to be Unencrypted colocated broadcast");
                     //do nothing
                     return;
@@ -1368,8 +1368,8 @@ final class BassClientStateMachine extends StateMachine {
         if (mPublicAddrForcSrc == false) {
             if (isLocalBroadcastSource(broadcastSource)){
                 //update broadcastSource if it is colocated
-                if (mBapBAService != null) {
-                    localBcastAddr = mBapBAService.BapBroadcastGetAdvAddress();
+                if (mBAService != null) {
+                    localBcastAddr = mBAService.BroadcastGetAdvAddress();
                 }
                 if (localBcastAddr == null) {
                     Log.w(TAG, "convertSourceInfoToAddSourceByteArray: localBCast not avaiable");
@@ -1525,7 +1525,7 @@ final class BassClientStateMachine extends StateMachine {
             //colocated Source addition
             //query the Encryption Key from BMS and update
             ///*_BMS
-            actualPIN = mBapBAService.GetEncryptionKey(null);
+            actualPIN = mBAService.GetEncryptionKey(null);
             //_BMS*/
             log("colocatedBcastCode is " + Arrays.toString(actualPIN));
         } else {

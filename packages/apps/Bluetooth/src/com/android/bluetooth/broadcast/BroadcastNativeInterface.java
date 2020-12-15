@@ -27,9 +27,9 @@
  * IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-package com.android.bluetooth.bms;
+package com.android.bluetooth.broadcast;
 
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothCodecConfig;
 import android.bluetooth.BluetoothCodecStatus;
@@ -42,15 +42,15 @@ import com.android.internal.annotations.VisibleForTesting;
 import java.util.Arrays;
 
 /**
- * BAP Broadcast Native Interface to/from JNI.
+ * Broadcast Native Interface to/from JNI.
  */
 
-public class BapBroadcastNativeInterface {
-    private static final String TAG = "BapBroadcastNativeInterface";
+public class BroadcastNativeInterface {
+    private static final String TAG = "BroadcastNativeInterface";
     private static final boolean DBG = true;
     private BluetoothAdapter mAdapter;
     @GuardedBy("INSTANCE_LOCK")
-    private static BapBroadcastNativeInterface sInstance;
+    private static BroadcastNativeInterface sInstance;
     private static final Object INSTANCE_LOCK = new Object();
 
     static {
@@ -58,7 +58,7 @@ public class BapBroadcastNativeInterface {
     }
 
     @VisibleForTesting
-    private BapBroadcastNativeInterface() {
+    private BroadcastNativeInterface() {
         mAdapter = BluetoothAdapter.getDefaultAdapter();
         if (mAdapter == null) {
             Log.wtfStack(TAG, "No Bluetooth Adapter Available");
@@ -68,10 +68,10 @@ public class BapBroadcastNativeInterface {
     /**
      * Get singleton instance.
      */
-    public static BapBroadcastNativeInterface getInstance() {
+    public static BroadcastNativeInterface getInstance() {
         synchronized (INSTANCE_LOCK) {
             if (sInstance == null) {
-                sInstance = new BapBroadcastNativeInterface();
+                sInstance = new BroadcastNativeInterface();
             }
             return sInstance;
         }
@@ -144,31 +144,31 @@ public class BapBroadcastNativeInterface {
         return setCodecConfigPreferenceNative(adv_handle, codecConfig);
     }
     private int translate_state_to_app(int event, int state) {
-        if (event == BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED) {
+        if (event == BroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED) {
             switch(state) {
-                 case BapBroadcastStackEvent.STATE_IDLE:
-                     return BluetoothBapBroadcast.STATE_DISABLED;
-                 case BapBroadcastStackEvent.STATE_CONFIGURED:
-                     return BluetoothBapBroadcast.STATE_ENABLED;
-                 case BapBroadcastStackEvent.STATE_STREAMING:
-                     return BluetoothBapBroadcast.STATE_STREAMING;
+                 case BroadcastStackEvent.STATE_IDLE:
+                     return BluetoothBroadcast.STATE_DISABLED;
+                 case BroadcastStackEvent.STATE_CONFIGURED:
+                     return BluetoothBroadcast.STATE_ENABLED;
+                 case BroadcastStackEvent.STATE_STREAMING:
+                     return BluetoothBroadcast.STATE_STREAMING;
                  default:
-                    return BluetoothBapBroadcast.STATE_DISABLED;
+                    return BluetoothBroadcast.STATE_DISABLED;
             }
-        } else if (event == BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED) {
+        } else if (event == BroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED) {
              switch(state) {
-                 case BapBroadcastStackEvent.STATE_STOPPED:
-                     return BluetoothBapBroadcast.STATE_NOT_PLAYING;
-                 case BapBroadcastStackEvent.STATE_STARTED:
-                     return BluetoothBapBroadcast.STATE_PLAYING;
+                 case BroadcastStackEvent.STATE_STOPPED:
+                     return BluetoothBroadcast.STATE_NOT_PLAYING;
+                 case BroadcastStackEvent.STATE_STARTED:
+                     return BluetoothBroadcast.STATE_PLAYING;
                  default:
-                     return BluetoothBapBroadcast.STATE_NOT_PLAYING;
+                     return BluetoothBroadcast.STATE_NOT_PLAYING;
              }
         }
-        return BluetoothBapBroadcast.STATE_DISABLED;
+        return BluetoothBroadcast.STATE_DISABLED;
     }
-    private void sendMessageToService(BapBroadcastStackEvent event) {
-        BapBroadcastService service = BapBroadcastService.getBapBroadcastService();
+    private void sendMessageToService(BroadcastStackEvent event) {
+        BroadcastService service = BroadcastService.getBroadcastService();
         if (service != null) {
             service.messageFromNative(event);
         } else {
@@ -177,9 +177,9 @@ public class BapBroadcastNativeInterface {
     }
 
     private void onBroadcastStateChanged(int adv_handle, int state) {
-        BapBroadcastStackEvent event =
-             new BapBroadcastStackEvent(BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED);
-        event.valueInt = translate_state_to_app(BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED,state);
+        BroadcastStackEvent event =
+             new BroadcastStackEvent(BroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED);
+        event.valueInt = translate_state_to_app(BroadcastStackEvent.EVENT_TYPE_BROADCAST_STATE_CHANGED,state);
         event.advHandle = adv_handle;
         if (DBG) {
             Log.d(TAG, "onBroadcastStateChanged: " + event);
@@ -188,9 +188,9 @@ public class BapBroadcastNativeInterface {
     }
 
     private void onAudioStateChanged(int adv_handle, int state) {
-        BapBroadcastStackEvent event =
-             new BapBroadcastStackEvent(BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED);
-        event.valueInt = translate_state_to_app(BapBroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED,state);
+        BroadcastStackEvent event =
+             new BroadcastStackEvent(BroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED);
+        event.valueInt = translate_state_to_app(BroadcastStackEvent.EVENT_TYPE_BROADCAST_AUDIO_STATE_CHANGED,state);
         event.advHandle = adv_handle;
         if (DBG) {
             Log.d(TAG, "onAudioStateChanged: " + event);
@@ -199,8 +199,8 @@ public class BapBroadcastNativeInterface {
     }
 
     private void onEncryptionKeyGenerated(String key) {
-        BapBroadcastStackEvent event =
-            new BapBroadcastStackEvent(BapBroadcastStackEvent.EVENT_TYPE_ENC_KEY_GENERATED);
+        BroadcastStackEvent event =
+            new BroadcastStackEvent(BroadcastStackEvent.EVENT_TYPE_ENC_KEY_GENERATED);
         event.key = key;
         if (DBG) {
             Log.d(TAG, "onEncryptionKeyGenerated: " + event);
@@ -210,8 +210,8 @@ public class BapBroadcastNativeInterface {
 
     private void onCodecConfigChanged(int adv_handle, BluetoothCodecConfig newCodecConfig,
                                                  BluetoothCodecConfig[] codecCapabilities) {
-        BapBroadcastStackEvent event =
-               new BapBroadcastStackEvent(BapBroadcastStackEvent.EVENT_TYPE_CODEC_CONFIG_CHANGED);
+        BroadcastStackEvent event =
+               new BroadcastStackEvent(BroadcastStackEvent.EVENT_TYPE_CODEC_CONFIG_CHANGED);
         event.codecStatus = new BluetoothCodecStatus(newCodecConfig, codecCapabilities, codecCapabilities);
         event.advHandle = adv_handle;
         if (DBG) {
@@ -221,7 +221,7 @@ public class BapBroadcastNativeInterface {
     }
 
     private void onSetupBIG(int setup, int adv_id, int big_handle, int num_bises, char[] bis_handles) {
-        BapBroadcastStackEvent event = new BapBroadcastStackEvent(BapBroadcastStackEvent.EVENT_TYPE_SETUP_BIG);
+        BroadcastStackEvent event = new BroadcastStackEvent(BroadcastStackEvent.EVENT_TYPE_SETUP_BIG);
         event.valueInt = setup;
         event.advHandle = adv_id;
         event.bigHandle = big_handle;
