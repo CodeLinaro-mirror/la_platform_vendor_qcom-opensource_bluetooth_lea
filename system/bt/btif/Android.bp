@@ -47,6 +47,7 @@ cc_library_static {
     name: "libbt-btif_qti_lea",
     defaults: ["fluoride_btif_defaults_qti_lea"],
     srcs: [
+        "src/bluetooth_adv_audio.cc",
         "src/btif_bap_broadcast.cc",
         "src/btif_csip.cc",
         "src/btif_cap.cc",
