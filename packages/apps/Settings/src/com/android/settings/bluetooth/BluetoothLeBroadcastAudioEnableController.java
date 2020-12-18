@@ -57,6 +57,8 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     implements LifecycleObserver, OnResume, OnPause, OnDestroy, BluetoothCallback {
 
     public static final String TAG = "BluetoothLeBroadcastAudioEnableController";
+    public static final int BROADCAST_AUDIO_MASK = 0x02;
+    public static final String BLUETOOTH_LE_AUDIO_MASK_PROP = "persist.vendor.service.bt.adv_audio_mask";
     public static final String BLUETOOTH_LE_BROADCAST_AUDIO_PROP = "persist.bluetooth.le_broadcast_audio";
     public static final String KEY_BROADCAST_ENABLE = "bluetooth_screen_broadcast_audio_enable";
     private RestrictedSwitchPreference mPreference = null;
@@ -76,7 +78,8 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
 
     private void Init(Context context) {
         mContext = context;
-        isBluetoothLeBroadcastAudioSupported = SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false);
+        int leAudioMask = SystemProperties.getInt(BLUETOOTH_LE_AUDIO_MASK_PROP, 0);
+        isBluetoothLeBroadcastAudioSupported = (((leAudioMask & BROADCAST_AUDIO_MASK) == BROADCAST_AUDIO_MASK) && SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false));
         if(isBluetoothLeBroadcastAudioSupported){
            mManager = Utils.getLocalBtManager(context);
            mBapBroadcastProfile = mManager.getProfileManager().getBapBroadcastProfile();
