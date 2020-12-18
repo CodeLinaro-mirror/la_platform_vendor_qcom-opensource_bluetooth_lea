@@ -229,7 +229,7 @@ void BTA_CsipEnable(tBTA_CSIP_CBACK *p_cback) {
     (tBTA_CSIP_ENABLE*)osi_calloc(sizeof(tBTA_CSIP_ENABLE));
 
   /* register with BTA system manager */
-  bta_sys_register(BTA_ID_CSIP, &bta_csip_reg);
+  bta_sys_register(BTA_ID_GROUP, &bta_csip_reg);
 
   p_buf->hdr.event = BTA_CSIP_API_ENABLE_EVT;
   p_buf->p_cback = p_cback;

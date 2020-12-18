@@ -57,7 +57,7 @@ using bluetooth::Uuid;
 
 /* state machine events, these events are handled by the state machine */
 enum {
-  BTA_CSIP_API_OPEN_EVT = BTA_SYS_EVT_START(BTA_ID_CSIP),
+  BTA_CSIP_API_OPEN_EVT = BTA_SYS_EVT_START(BTA_ID_GROUP),
   BTA_CSIP_API_CLOSE_EVT,
   BTA_CSIP_GATT_OPEN_EVT,
   BTA_CSIP_GATT_CLOSE_EVT,

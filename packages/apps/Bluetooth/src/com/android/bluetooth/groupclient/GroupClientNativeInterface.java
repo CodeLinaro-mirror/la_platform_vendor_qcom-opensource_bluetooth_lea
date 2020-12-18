@@ -27,7 +27,7 @@
  *  IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *****************************************************************************/
 
-package com.android.bluetooth.csipclient;
+package com.android.bluetooth.groupclient;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -43,20 +43,20 @@ import com.android.internal.annotations.VisibleForTesting;
 /**
  * CSIP Client Native Interface to/from JNI.
  */
-public class CsipNativeInterface {
-    private static final String TAG = "CsipNativeInterface";
+public class GroupClientNativeInterface {
+    private static final String TAG = "BluetoothGroupNativeIntf";
     private static final boolean DBG = true;
     private BluetoothAdapter mAdapter;
 
     @GuardedBy("INSTANCE_LOCK")
-    private static CsipNativeInterface sInstance;
+    private static GroupClientNativeInterface sInstance;
     private static final Object INSTANCE_LOCK = new Object();
 
     static {
         classInitNative();
     }
 
-    private CsipNativeInterface() {
+    private GroupClientNativeInterface() {
         mAdapter = BluetoothAdapter.getDefaultAdapter();
         if (mAdapter == null) {
             Log.wtfStack(TAG, "No Bluetooth Adapter Available");
@@ -66,10 +66,10 @@ public class CsipNativeInterface {
     /**
      * Get singleton instance.
      */
-    public static CsipNativeInterface getInstance() {
+    public static GroupClientNativeInterface getInstance() {
         synchronized (INSTANCE_LOCK) {
             if (sInstance == null) {
-                sInstance = new CsipNativeInterface();
+                sInstance = new GroupClientNativeInterface();
             }
             return sInstance;
         }
@@ -174,7 +174,7 @@ public class CsipNativeInterface {
             long uuidLsb, long uuidMsb) {
         UUID uuid = new UUID(uuidMsb, uuidLsb);
 
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onCsipAppRegistered(status, appId, uuid);
         }
@@ -185,7 +185,7 @@ public class CsipNativeInterface {
         BluetoothDevice device = BluetoothAdapter.getDefaultAdapter()
                                                  .getRemoteDevice(bdAddr);
 
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onConnectionStateChanged (appId, device, state, status);
         }
@@ -197,7 +197,7 @@ public class CsipNativeInterface {
         BluetoothDevice device = BluetoothAdapter.getDefaultAdapter()
                                                  .getRemoteDevice(bdAddr);
 
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onNewSetFound(setId, device, size, sirk, uuid, lockSupport);
         }
@@ -207,7 +207,7 @@ public class CsipNativeInterface {
         BluetoothDevice device =
                 BluetoothAdapter.getDefaultAdapter().getRemoteDevice(bdAddr);
 
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onNewSetMemberFound(setId, device);
         }
@@ -220,7 +220,7 @@ public class CsipNativeInterface {
             lockMembers.add(mAdapter.getRemoteDevice(address.toUpperCase()));
         }
 
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onLockStatusChanged(appId, setId, value, status, lockMembers);
         }
@@ -228,7 +228,7 @@ public class CsipNativeInterface {
 
     private void onLockAvailable (int appId, int setId, String address) {
         BluetoothDevice device = mAdapter.getRemoteDevice(address);
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onLockAvailable(appId, setId, device);
         }
@@ -236,7 +236,7 @@ public class CsipNativeInterface {
 
     private void onSetSizeChanged (int setId, int size, String address) {
         BluetoothDevice device = mAdapter.getRemoteDevice(address);
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onSetSizeChanged(setId, size, device);
         }
@@ -244,7 +244,7 @@ public class CsipNativeInterface {
 
     private void onSetSirkChanged(int setId, byte[] sirk, String address) {
         BluetoothDevice device = mAdapter.getRemoteDevice(address);
-        CsipService service = CsipService.getCsipService();
+        GroupService service = GroupService.getGroupService();
         if (service != null) {
             service.onSetSirkChanged(setId, sirk, device);
         }

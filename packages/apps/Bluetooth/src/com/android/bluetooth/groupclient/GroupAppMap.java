@@ -27,7 +27,7 @@
  *  IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *****************************************************************************/
 
-package com.android.bluetooth.csipclient;
+package com.android.bluetooth.groupclient;
 
 import android.bluetooth.IBluetoothGroupCallback;
 import android.bluetooth.BluetoothGroupCallback;
@@ -50,14 +50,14 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.UUID;
 
-/* This class keeps track of registered CSIP applications and
+/* This class keeps track of registered GroupClient applications and
  * managing callbacks to be given to appropriate app or module */
 
-public class CsipAppMap {
+public class GroupAppMap {
 
-    private static final String TAG = "CsipAppMap";
+    private static final String TAG = "BluetoothGroupAppMap";
 
-    class CsipApp {
+    class GroupClientApp {
         /* The UUID of the application */
         public UUID uuid;
 
@@ -78,7 +78,7 @@ public class CsipAppMap {
         /** Death receipient */
         private IBinder.DeathRecipient mDeathRecipient;
 
-        CsipApp(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
+        GroupClientApp(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
                 BluetoothGroupCallback  localCallbacks) {
             this.uuid = uuid;
             this.isLocal = isLocal;
@@ -103,17 +103,17 @@ public class CsipAppMap {
 
     }
 
-    List<CsipApp> mApps = Collections.synchronizedList(new ArrayList<CsipApp>());
+    List<GroupClientApp> mApps = Collections.synchronizedList(new ArrayList<GroupClientApp>());
 
     ArrayList<UUID> appUuids = new ArrayList<UUID>();
 
     /**
      * Add an entry to the application list.
      */
-    CsipApp add(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
+    GroupClientApp add(UUID uuid, boolean isLocal, IBluetoothGroupCallback appCb,
             BluetoothGroupCallback  localCallback) {
         synchronized (mApps) {
-            CsipApp app = new CsipApp(uuid, isLocal, appCb, localCallback);
+            GroupClientApp app = new GroupClientApp(uuid, isLocal, appCb, localCallback);
             mApps.add(app);
             return app;
         }
@@ -124,9 +124,9 @@ public class CsipAppMap {
      */
     void remove(UUID uuid) {
         synchronized (mApps) {
-            Iterator<CsipApp> i = mApps.iterator();
+            Iterator<GroupClientApp> i = mApps.iterator();
             while (i.hasNext()) {
-                CsipApp entry = i.next();
+                GroupClientApp entry = i.next();
                 if (entry.uuid.equals(uuid)) {
                     entry.isRegistered = false;
                     i.remove();
@@ -141,9 +141,9 @@ public class CsipAppMap {
      */
     void remove(int appId) {
         synchronized (mApps) {
-            Iterator<CsipApp> i = mApps.iterator();
+            Iterator<GroupClientApp> i = mApps.iterator();
             while (i.hasNext()) {
-                CsipApp entry = i.next();
+                GroupClientApp entry = i.next();
                 if (entry.appId == appId) {
                     entry.isRegistered = false;
                     i.remove();
@@ -154,13 +154,13 @@ public class CsipAppMap {
     }
 
     /**
-     * Get CSIP application by UUID.
+     * Get GroupClient application by UUID.
      */
-    CsipApp getByUuid(UUID uuid) {
+    GroupClientApp getByUuid(UUID uuid) {
         synchronized (mApps) {
-            Iterator<CsipApp> i = mApps.iterator();
+            Iterator<GroupClientApp> i = mApps.iterator();
             while (i.hasNext()) {
-                CsipApp entry = i.next();
+                GroupClientApp entry = i.next();
                 if (entry.uuid.equals(uuid)) {
                     return entry;
                 }
@@ -171,19 +171,19 @@ public class CsipAppMap {
     }
 
     /**
-     * Get an CSIP application by appId.
+     * Get a GroupClient application by appId.
      */
-    CsipApp getById(int appId) {
+    GroupClientApp getById(int appId) {
         synchronized (mApps) {
-            Iterator<CsipApp> i = mApps.iterator();
+            Iterator<GroupClientApp> i = mApps.iterator();
             while (i.hasNext()) {
-                CsipApp entry = i.next();
+                GroupClientApp entry = i.next();
                 if (entry.appId == appId) {
                     return entry;
                 }
             }
         }
-        Log.e(TAG, "Csip App not found for appId " + appId);
+        Log.e(TAG, "GroupClient App not found for appId " + appId);
         return null;
     }
 }

@@ -79,7 +79,7 @@ import android.bluetooth.BleBroadcastAudioScanAssistCallback;
 
 //CSIP related imports
 ///*_CSIP
-import com.android.bluetooth.csipclient.CsipService;
+import com.android.bluetooth.groupclient.GroupService;
 import android.bluetooth.BluetoothGroupCallback;
 import android.bluetooth.DeviceGroup;
 //_CSIP*/
@@ -253,7 +253,7 @@ final class BassClientStateMachine extends StateMachine {
 
     //CSET interfaces
     ///*_CSIP
-    private CsipService mSetCoordinator = CsipService.getCsipService();
+    private GroupService mSetCoordinator = GroupService.getGroupService();
     private boolean mCsipConnected = false;
     //_CSIP*/
 

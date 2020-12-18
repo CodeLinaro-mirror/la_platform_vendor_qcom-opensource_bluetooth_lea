@@ -280,7 +280,7 @@ void bta_csip_remove_set_member (RawAddress addr) {
   LOG(INFO) << __func__ << " Device = " << addr.ToString();
   bool is_device_found = false;
 
-  btif_config_remove(addr.ToString().c_str(), "Cset");
+  btif_config_remove(addr.ToString().c_str(), "DGroup");
   tBTA_CSIP_DEV_CB* p_cb = bta_csip_find_dev_cb_by_bda(addr);
   if (!p_cb) {
     APPL_TRACE_DEBUG("%s: Set Member not found", __func__);
@@ -977,7 +977,7 @@ void bta_csip_load_coordinated_sets_from_storage () {
       continue;
     }
 
-    const char* key = "Cset";
+    const char* key = "DGroup";
     const char* coordinated_sets = config_get_string(config, name, key, "");
     if (!strcmp(coordinated_sets, "")) {
       LOG(INFO) << __func__ << " doesnt support cooedinated set.";
@@ -1145,7 +1145,8 @@ void bta_csip_preserve_cset (tBTA_CSIS_SRVC_INFO* srvc) {
 
   LOG(INFO) << __func__ << " " << set_info;
 
-  btif_config_set_str(p_cb->addr.ToString().c_str(), "Cset", set_info.c_str());
+  btif_config_set_str(p_cb->addr.ToString().c_str(),
+      "DGroup", set_info.c_str());
 }
 
 /************************************************************************************

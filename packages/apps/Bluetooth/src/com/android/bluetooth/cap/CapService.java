@@ -53,7 +53,7 @@ import android.os.ParcelUuid;
 import android.util.Log;
 import android.os.Message;
 import android.bluetooth.BluetoothGroupCallback;
-import com.android.bluetooth.csipclient.CsipService;
+import com.android.bluetooth.groupclient.GroupService;
 import android.bluetooth.DeviceGroup;
 import android.bluetooth.BluetoothDeviceGroup;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
@@ -1500,45 +1500,45 @@ public class CapService extends ProfileService {
         }
 
         void registerCsip() {
-            CsipService mCsipService = CsipService.getCsipService();
-            if(mCsipService != null) {
-                Log.i(TAG, "mDeviceGroupService is not null, register");
-                mCsipService.registerCsipModule(mBluetoothGroupCallback);
+            GroupService mGroupService = GroupService.getGroupService();
+            if(mGroupService != null) {
+                Log.i(TAG, "mGroupService is not null, register");
+                mGroupService.registerGroupClientModule(mBluetoothGroupCallback);
             }
         }
 
         void registerCsip(BluetoothGroupCallback callbacks) {
-            CsipService mCsipService = CsipService.getCsipService();
-            if(mCsipService != null) {
-                Log.i(TAG, "mDeviceGroupService is not null, register " + callbacks);
-                mCsipService.registerCsipModule(callbacks);
+            GroupService mGroupService = GroupService.getGroupService();
+            if(mGroupService != null) {
+                Log.i(TAG, "mGroupService is not null, register " + callbacks);
+                mGroupService.registerGroupClientModule(callbacks);
             }
         }
 
         void unregisterCsip() {
-            CsipService mCsipService = CsipService.getCsipService();
-            if (mCsipService != null)
-                mCsipService.unregisterCsipModule(mCsipAppid);
+            GroupService mGroupService = GroupService.getGroupService();
+            if (mGroupService != null)
+                mGroupService.unregisterGroupClientModule(mCsipAppid);
         }
 
         void connectCsip(BluetoothDevice device) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.connect(mCsipAppid, device);
+            GroupService mGroupService = GroupService.getGroupService();
+            mGroupService.connect(mCsipAppid, device);
         }
 
         void disconnectCsip(BluetoothDevice device) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.disconnect(mCsipAppid, device);
+            GroupService mGroupService = GroupService.getGroupService();
+            mGroupService.disconnect(mCsipAppid, device);
         }
 
         void setLock(int setId, List<BluetoothDevice> devices, int lockVal) {
-            CsipService mCsipService = CsipService.getCsipService();
-            mCsipService.setLockValue(mCsipAppid, setId, devices, lockVal);
+            GroupService mGroupService = GroupService.getGroupService();
+            mGroupService.setLockValue(mCsipAppid, setId, devices, lockVal);
         }
 
         DeviceGroup getCsipSet(int setId) {
-            CsipService mCsipService = CsipService.getCsipService();
-            return mCsipService.getCoordinatedSet(setId);
+            GroupService mGroupService = GroupService.getGroupService();
+            return mGroupService.getCoordinatedSet(setId);
         }
 
         List<BluetoothDevice> getSetMembers(int setId) {
@@ -1549,8 +1549,8 @@ public class CapService extends ProfileService {
         }
 
         int getCsipSetId(BluetoothDevice device, ParcelUuid uuid) {
-            CsipService mCsipService = CsipService.getCsipService();
-            return mCsipService.getRemoteDeviceSetId(device, uuid);
+            GroupService mGroupService = GroupService.getGroupService();
+            return mGroupService.getRemoteDeviceGroupId(device, uuid);
             //return -1;
         }
     }

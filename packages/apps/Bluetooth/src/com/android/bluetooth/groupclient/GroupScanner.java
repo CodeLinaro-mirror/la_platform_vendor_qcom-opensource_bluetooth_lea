@@ -27,7 +27,7 @@
  *  IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *****************************************************************************/
 
-package com.android.bluetooth.csipclient;
+package com.android.bluetooth.groupclient;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDeviceGroup;
@@ -74,10 +74,10 @@ import javax.crypto.spec.IvParameterSpec;
  *
  * @hide
  */
-public class CsipScanner {
+public class GroupScanner {
     private static final boolean DBG = true;
-    private static final boolean VDBG = CsipService.VDBG;
-    private static final String TAG = "CsipScanner";
+    private static final boolean VDBG = GroupService.VDBG;
+    private static final String TAG = "BluetoothGroupScanner";
 
     // messages for handling filtered PSRI Scan results
     private static final int MSG_HANDLE_LE_SCAN_RESULT = 0;
@@ -105,7 +105,7 @@ public class CsipScanner {
     private BluetoothAdapter mBluetoothAdapter;
     private BluetoothDevice mCurrentDevice;
     private BluetoothLeScanner mScanner;
-    private CsipService mCsipService;
+    private GroupService mGroupService;
     private volatile CsipHandler mHandler;
     private Handler mainHandler;
     private boolean mScanResolution;
@@ -124,16 +124,16 @@ public class CsipScanner {
     // filter out duplicate scans
     ArrayList<BluetoothDevice> scannedDevices = new ArrayList<BluetoothDevice>();
 
-    CsipScanner(CsipService service) {
-        mCsipService = service;
+    GroupScanner(GroupService service) {
+        mGroupService = service;
         mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
 
         // register receiver for Bluetooth State change
         IntentFilter filter = new IntentFilter();
         filter.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
-        mCsipService.registerReceiver(mReceiver, filter);
+        mGroupService.registerReceiver(mReceiver, filter);
 
-        mainHandler = new Handler(mCsipService.getMainLooper());
+        mainHandler = new Handler(mGroupService.getMainLooper());
         HandlerThread thread = new HandlerThread("CsipScanHandlerThread");
         thread.start();
         mHandler = new CsipHandler(thread.getLooper());
@@ -170,7 +170,7 @@ public class CsipScanner {
                     if (scannedDevices.contains(mCurrentDevice)) {
                         if (VDBG) {
                             Log.w(TAG, "duplicate scanned result or Device"
-                                    + mCurrentDevice + " PSRI already resolved. Ignore");
+                                    + mCurrentDevice + " Group info already resolved. Ignore");
                          }
                         return;
                     }
@@ -187,7 +187,7 @@ public class CsipScanner {
                         srvcData = record.getGroupIdentifierData();
                     }
                     if (srvcData == null || srvcData.length != PSRI_LEN) {
-                        Log.e(TAG, "PSRI data with incorrect length found "
+                        Log.e(TAG, "Group info with incorrect length found "
                                 + "in advertisement of " + mCurrentDevice);
                         return;
                     }
@@ -255,13 +255,13 @@ public class CsipScanner {
     /* API to start set discovery by starting either LE scan or BREDR Inquiry */
     void startSetDiscovery(int setId, byte[] sirk, int transport,
             int size, List<BluetoothDevice> setDevices) {
-        Log.d(TAG, "startSetDiscovery: setId: " + setId + ", set size = "
+        Log.d(TAG, "startGroupDiscovery: groupId: " + setId + ", group size = "
                 + size + ", Total discovered = " + setDevices.size()
                 + " Transport = " + transport);
 
         // check if set discovery is already in progress
         if (mScanResolution) {
-            Log.e(TAG, "Set discovery is already in progress for Set Id: " + mSetId
+            Log.e(TAG, "Group discovery is already in progress for Group Id: " + mSetId
                     + ". Ignore this request");
             return;
         }
@@ -285,7 +285,7 @@ public class CsipScanner {
 
     /* API to start discovery with required settings and transport */
     void handleStartSetDiscovery() {
-        Log.d(TAG, "handleStartSetDiscovery");
+        Log.d(TAG, "handleStartGroupDiscovery");
         mScanResolution = true;
 
         if (mTransport == BluetoothDevice.DEVICE_TYPE_CLASSIC) {
@@ -331,7 +331,7 @@ public class CsipScanner {
 
     /* to stop set discorvey procedure - stop LE scan or BREDR inquiry */
     void stopSetDiscovery(int setId, int reason) {
-        Log.d(TAG, "stopSetDiscovery");
+        Log.d(TAG, "stopGroupDiscovery");
 
         mDiscoveryStoppedReason = reason;
 
@@ -342,7 +342,7 @@ public class CsipScanner {
 
     /* handles actions to be taken once set discovery is needed to be stopped*/
     void handleStopSetDiscovery() {
-        Log.d(TAG, "handleStopSetDiscovery");
+        Log.d(TAG, "handleStopGroupDiscovery");
         mScanResolution = false;
 
         if (mTransport == BluetoothDevice.DEVICE_TYPE_LE ||
@@ -360,7 +360,7 @@ public class CsipScanner {
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                mCsipService.onSetDiscoveryCompleted(
+                mGroupService.onSetDiscoveryCompleted(
                         mSetId, mTotalDiscovered, mDiscoveryStoppedReason);
             }
         });
@@ -368,9 +368,9 @@ public class CsipScanner {
 
     /* Starts resolution of PSRI data received in scan results */
     void startPsriResolution(byte[] psri) {
-        Log.d(TAG, "startPsriResolution");
+        Log.d(TAG, "startGroupResolution");
 
-        if (VDBG) printByteArrayInHex(psri, "psri");
+        if (VDBG) printByteArrayInHex(psri, "GroupInfo");
         // obtain remote hash and random number
         byte[] remoteHash = new byte[PSRI_SPLIT_LEN];
         byte[] randomNumber = new byte[PSRI_SPLIT_LEN];
@@ -402,7 +402,7 @@ public class CsipScanner {
 
         if (VDBG) {
             // for debugging
-            printByteArrayInHex(mSirk, "reversed SIRK");
+            printByteArrayInHex(mSirk, "reversed GroupIRK");
             printByteArrayInHex(randomNumber128, "reverse randomNumber");
         }
 
@@ -425,14 +425,14 @@ public class CsipScanner {
         if (!Arrays.equals(localHash, remoteHash)) {
             return;
         }
-        Log.d(TAG, "New Set Member discovered: " + mCurrentDevice);
+        Log.d(TAG, "New Group device discovered: " + mCurrentDevice);
         mTotalDiscovered++;
 
         // give set member found callback on main thread
         mainHandler.post(new Runnable() {
             @Override
             public void run() {
-                mCsipService.onSetMemberFound(mSetId, mCurrentDevice);
+                mGroupService.onSetMemberFound(mSetId, mCurrentDevice);
             }
         });
 
@@ -455,7 +455,7 @@ public class CsipScanner {
 
     /* cleanup tasks on BT OFF*/
     void cleanup() {
-        mCsipService.unregisterReceiver(mReceiver);
+        mGroupService.unregisterReceiver(mReceiver);
     }
 
     // returns reversed byte array

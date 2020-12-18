@@ -64,7 +64,7 @@ import android.bluetooth.le.PeriodicAdvertisingReport;
 ///*_CSIP
 //CSET
 import android.bluetooth.BluetoothDeviceGroup;
-import com.android.bluetooth.csipclient.CsipService;
+import com.android.bluetooth.groupclient.GroupService;
 //_CSIP*/
 
 import android.bluetooth.IBluetoothManager;
@@ -145,7 +145,7 @@ final class BassCsetManager extends StateMachine {
 
     ///*_CSIP
     //CSIP Locking Interfaces
-    private CsipService mSetCoordinator = CsipService.getCsipService();
+    private GroupService mSetCoordinator = GroupService.getGroupService();
     //_CSIP*/
 
     BassCsetManager(int setId, BluetoothDevice masterDevice, BCService svc,

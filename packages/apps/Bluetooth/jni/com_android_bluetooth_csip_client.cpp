@@ -415,7 +415,7 @@ static JNINativeMethod sMethods[] = {
 int register_com_android_bluetooth_csip_client(JNIEnv* env) {
   ALOGE("%s", __func__);
   return jniRegisterNativeMethods(
-      env, "com/android/bluetooth/csipclient/CsipNativeInterface",
+      env, "com/android/bluetooth/groupclient/GroupClientNativeInterface",
       sMethods, NELEM(sMethods));
 }
 }

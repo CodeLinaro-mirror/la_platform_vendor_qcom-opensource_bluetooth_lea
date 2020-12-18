@@ -47,7 +47,7 @@ import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.btservice.MetricsLogger;
 import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.btservice.ServiceFactory;
-import com.android.bluetooth.csipclient.CsipService;
+import com.android.bluetooth.groupclient.GroupService;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
 
@@ -476,9 +476,9 @@ public class VcpController {
     }
 
     int getCsipSetId(BluetoothDevice device, ParcelUuid uuid) {
-        CsipService csipService = CsipService.getCsipService();
+        GroupService csipService = GroupService.getGroupService();
         if (csipService != null) {
-            return csipService.getRemoteDeviceSetId(device, uuid);
+            return csipService.getRemoteDeviceGroupId(device, uuid);
         } else {
             return -1;
         }

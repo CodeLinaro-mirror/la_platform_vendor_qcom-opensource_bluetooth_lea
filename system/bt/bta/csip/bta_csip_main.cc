@@ -250,7 +250,7 @@ bool bta_csip_hdl_event(BT_HDR* p_msg) {
  *
  ******************************************************************************/
 static const char* bta_csip_evt_code(uint16_t evt_code) {
-  evt_code = (BTA_ID_CSIP << 8) | evt_code;
+  evt_code = (BTA_ID_GROUP << 8) | evt_code;
   switch (evt_code) {
     case BTA_CSIP_API_OPEN_EVT:
       return "BTA_CSIP_API_OPEN_EVT";

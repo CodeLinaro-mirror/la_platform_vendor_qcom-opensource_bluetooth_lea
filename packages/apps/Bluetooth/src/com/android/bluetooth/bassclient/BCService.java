@@ -65,7 +65,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.bluetooth.btservice.AdapterService;
 //*_CSIP
 //CSIP related imports
-import com.android.bluetooth.csipclient.CsipService;
+import com.android.bluetooth.groupclient.GroupService;
 import android.bluetooth.BluetoothGroupCallback;
 import android.bluetooth.DeviceGroup;
 //_CSIP*/
@@ -117,7 +117,7 @@ public class BCService extends ProfileService {
 
     //*_CSIP
     //CSET interfaces
-    private CsipService mSetCoordinator = CsipService.getCsipService();
+    private GroupService mSetCoordinator = GroupService.getGroupService();
     public int mCsipAppId = -1;
     private int mQueuedOps = 0;
     //_CSIP*/
@@ -348,9 +348,9 @@ public class BCService extends ProfileService {
 
          //*_CSIP
          //CSET initialization
-         mSetCoordinator = CsipService.getCsipService();
+         mSetCoordinator = GroupService.getGroupService();
          if (mSetCoordinator != null) {
-             mSetCoordinator.registerCsipModule(mBluetoothGroupCallback);
+             mSetCoordinator.registerGroupClientModule(mBluetoothGroupCallback);
          }
          //_CSIP*/
          /*_PACS
@@ -410,7 +410,7 @@ public class BCService extends ProfileService {
         }
         //*_CSIP
         if (mSetCoordinator != null && mCsipAppId != -1) {
-           //mSetCoordinator.unregisterCsipModule(mCsipAppId);
+           //mSetCoordinator.unregisterGroupClientModule(mCsipAppId);
         }
         //_CSIP*/
         return true;
@@ -1275,7 +1275,7 @@ public class BCService extends ProfileService {
     private int getCsetId(BluetoothDevice device) {
         int setId = 1;
         //*_CSIP
-        setId = mSetCoordinator.getRemoteDeviceSetId(device, CAS_UUID);
+        setId = mSetCoordinator.getRemoteDeviceGroupId(device, CAS_UUID);
         //_CSIP*/
         log("getCsetId return:" + setId);
         return setId;
