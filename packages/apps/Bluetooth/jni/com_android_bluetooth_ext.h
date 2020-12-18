@@ -46,6 +46,8 @@ int register_com_android_bluetooth_vcp_controller(JNIEnv* env);
 int register_com_android_bluetooth_pacs_client(JNIEnv* env);
 
 int register_com_android_bluetooth_mcp(JNIEnv* env);
+
+int register_com_android_bluetooth_call_controller(JNIEnv* env);
 }
 
 #endif

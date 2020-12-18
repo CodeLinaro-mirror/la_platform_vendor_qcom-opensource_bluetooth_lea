@@ -70,6 +70,11 @@ namespace android {
       ALOGE("jni pacs client registration failure: %d", status);
       return JNI_ERR;
     }
+    status = android::register_com_android_bluetooth_call_controller(env);
+    if (status < 0) {
+      ALOGE("jni CC registration failure: %d", status);
+      return JNI_ERR;
+    }
 
     status = android::register_com_android_bluetooth_mcp(env);
     if (status < 0) {

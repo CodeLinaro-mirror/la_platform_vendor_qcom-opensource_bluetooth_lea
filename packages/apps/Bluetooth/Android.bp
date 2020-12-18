@@ -7,5 +7,6 @@ filegroup {
            "src/com/android/bluetooth/pacsclient/*.java",
            "src/com/android/bluetooth/apm/*.java",
            "src/com/android/bluetooth/vcp/*.java",
-           "src/com/android/bluetooth/mcp/*.java"],
+           "src/com/android/bluetooth/mcp/*.java",
+           "src/com/android/bluetooth/cc/*.java"],
 }

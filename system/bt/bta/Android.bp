@@ -59,6 +59,7 @@ cc_library_static {
         "bap/uclient_alarm.cc",
         "vcp/bta_vcp_controller.cc",
         "dm/bta_dm_adv_audio.cc",
-        "mcp/bta_mcp_main.cc"
+        "mcp/bta_mcp_main.cc",
+        "cc/bta_cc_main.cc",
     ],
 }
