@@ -71,10 +71,17 @@ public class StreamAudioService extends ProfileService {
         }
         Log.i(TAG, "start()");
 
+        ApmConst.setLeAudioEnabled(true);
+
         setStreamAudioService(this);
 
         mActiveDeviceManager = ActiveDeviceManagerService.get(this);
         mMediaAudio = MediaAudio.init(this);
+
+        DeviceProfileMap dpm = DeviceProfileMap.getDeviceProfileMapInstance();
+        dpm.init(this);
+        CallAudio mCallAudio = CallAudio.init(this);
+
         mVolumeManager = VolumeManager.init(this);
 
         Log.i(TAG, "start() complete");
@@ -89,6 +96,9 @@ public class StreamAudioService extends ProfileService {
         }
 
         setStreamAudioService(null);
+
+        DeviceProfileMap dMap = DeviceProfileMap.getDeviceProfileMapInstance();
+        dMap.cleanup();
         return true;
         
     }

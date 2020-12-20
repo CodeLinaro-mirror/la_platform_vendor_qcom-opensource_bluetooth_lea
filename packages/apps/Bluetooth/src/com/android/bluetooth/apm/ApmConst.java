@@ -31,11 +31,15 @@ package com.android.bluetooth.apm;
 
 public class ApmConst {
 
-    private static boolean leAudioEnabled = true;
+    private static boolean leAudioEnabled = false;
     public static final String groupAddress = "9E:8B:00:00:00";
 
     public static boolean getLeAudioEnabled() {
         return leAudioEnabled;
+    }
+
+    protected static void setLeAudioEnabled(boolean leAudioSupport) {
+        leAudioEnabled = leAudioSupport;
     }
 
     public static class AudioFeatures {
