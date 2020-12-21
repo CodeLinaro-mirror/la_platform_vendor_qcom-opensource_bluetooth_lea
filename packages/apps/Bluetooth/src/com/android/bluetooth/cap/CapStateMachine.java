@@ -177,14 +177,15 @@ final class CapStateMachine extends StateMachine {
 
     public void doQuit() {
         log("doQuit for device " + mDevice);
-        StreamAudioService service = StreamAudioService.getStreamAudioService();
         if (mIsMusicPlaying) {
             // Stop if audio is still playing
             log("doQuit: stopped Music playing " + mDevice);
             mIsMusicPlaying = false;
             //MCP will pick state from player but still we need to update device's playing state to MCP ? check if this is used by MCP else remove.
             //mStreamAudioService.setMcpAudioState(BluetoothA2dp.STATE_NOT_PLAYING, mDevice);
-            service.onStreamStateChange(mDevice, BluetoothA2dp.STATE_NOT_PLAYING, CONTEXT_TYPE_MUSIC);
+            StreamAudioService service = StreamAudioService.getStreamAudioService();
+            if (service != null)
+                service.onStreamStateChange(mDevice, BluetoothA2dp.STATE_NOT_PLAYING, CONTEXT_TYPE_MUSIC);
         }
         quitNow();
     }
