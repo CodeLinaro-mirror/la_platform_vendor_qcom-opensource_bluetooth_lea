@@ -39,6 +39,7 @@ using bluetooth::bap::pacs::CodecConfig;
 
 #define TMAP 1
 #define BAP 2
+#define GMAP 3
 
 #define VOICE_CONTEXT     1
 #define MEDIA_CONTEXT     2
@@ -67,6 +68,7 @@ using bluetooth::bap::pacs::CodecConfig;
 #define OCT_PER_CODEC_FRM_117   117
 #define OCT_PER_CODEC_FRM_120   120
 #define OCT_PER_CODEC_FRM_130   130
+#define OCT_PER_CODEC_FRM_150   150
 #define OCT_PER_CODEC_FRM_155   155
 
 #define UNFRAMED 0
@@ -74,6 +76,8 @@ using bluetooth::bap::pacs::CodecConfig;
 
 #define RETRANS_NO_2     2
 #define RETRANS_NO_5     5
+#define RETRANS_NO_7     7
+#define RETRANS_NO_11   11
 #define RETRANS_NO_23   23
 #define RETRANS_NO_29   29
 #define RETRANS_NO_35   35
@@ -86,13 +90,16 @@ using bluetooth::bap::pacs::CodecConfig;
 #define MAX_TRANS_LAT_MS_15    15
 #define MAX_TRANS_LAT_MS_20    20
 #define MAX_TRANS_LAT_MS_24    24
+#define MAX_TRANS_LAT_MS_25    25
 #define MAX_TRANS_LAT_MS_31    31
+#define MAX_TRANS_LAT_MS_33    33
 #define MAX_TRANS_LAT_MS_45    45
 #define MAX_TRANS_LAT_MS_54    54
 #define MAX_TRANS_LAT_MS_60    60
 #define MAX_TRANS_LAT_MS_71    71
 
 #define PRES_DELAY_20_MS    20
+#define PRES_DELAY_25_MS    25
 #define PRES_DELAY_40_MS    40
 
 #define LEAUDIO_CONFIG_PATH "/system_ext/etc/bluetooth/leaudio_configs.xml"

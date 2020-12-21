@@ -645,5 +645,115 @@
 	</QosSettingsForHighReliabilityMedia>
 </BAP>
 
+<GMAP>
+	<CodecCapabilitiesForVoice>
+		<CodecSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>60</OctetsPerCodecFrame>
+			<Mandatory>1</Mandatory>
+		</CodecSettings>
+		<CodecSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>60</OctetsPerCodecFrame>
+			<Mandatory>0</Mandatory>
+		</CodecSettings>
+		<CodecSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>30</OctetsPerCodecFrame>
+			<Mandatory>1</Mandatory>
+		</CodecSettings>
+	</CodecCapabilitiesForVoice>
+
+	<CodecCapabilitiesForMedia>
+		<CodecSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>150</OctetsPerCodecFrame>
+			<Mandatory>1</Mandatory>
+		</CodecSettings>
+		<CodecSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>150</OctetsPerCodecFrame>
+			<Mandatory>0</Mandatory>
+		</CodecSettings>
+		<CodecSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<FrameDurationInMicroSecs>7500</FrameDurationInMicroSecs>
+			<OctetsPerCodecFrame>75</OctetsPerCodecFrame>
+			<Mandatory>1</Mandatory>
+		</CodecSettings>
+	</CodecCapabilitiesForMedia>
+
+	<QosSettingsForLowLatencyVoice>
+		<QoSSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>15000</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>60</MaxSDUSize>
+			<RetransmissionNumber>2</RetransmissionNumber>
+			<MaxTransportLatency>8</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>1</Mandatory>
+		</QoSSettings>
+		<QoSSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>15000</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>60</MaxSDUSize>
+			<RetransmissionNumber>7</RetransmissionNumber>
+			<MaxTransportLatency>25</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>0</Mandatory>
+		</QoSSettings>
+		<QoSSettings>
+			<SamplingFrequencyInHz>16000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>7500</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>30</MaxSDUSize>
+			<RetransmissionNumber>11</RetransmissionNumber>
+			<MaxTransportLatency>33</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>1</Mandatory>
+		</QoSSettings>
+	</QosSettingsForLowLatencyVoice>
+
+	<QosSettingsForLowLatencyMedia>
+		<QoSSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>15000</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>150</MaxSDUSize>
+			<RetransmissionNumber>2</RetransmissionNumber>
+			<MaxTransportLatency>8</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>1</Mandatory>
+		</QoSSettings>
+		<QoSSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>15000</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>150</MaxSDUSize>
+			<RetransmissionNumber>7</RetransmissionNumber>
+			<MaxTransportLatency>25</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>0</Mandatory>
+		</QoSSettings>
+		<QoSSettings>
+			<SamplingFrequencyInHz>48000</SamplingFrequencyInHz>
+			<SDUIntervalInMicroSecs>7500</SDUIntervalInMicroSecs>
+			<Framing>0</Framing>
+			<MaxSDUSize>75</MaxSDUSize>
+			<RetransmissionNumber>11</RetransmissionNumber>
+			<MaxTransportLatency>33</MaxTransportLatency>
+			<PresentationDelay>25000</PresentationDelay>
+			<Mandatory>1</Mandatory>
+		</QoSSettings>
+	</QosSettingsForLowLatencyMedia>
+</GMAP>
+
 </LEAudioConfig>
 

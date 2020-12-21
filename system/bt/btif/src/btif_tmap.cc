@@ -40,6 +40,9 @@
 #include <libxml/parser.h>
 #include "btif_bap_codec_utils.h"
 #include "btif_tmap.h"
+#include "btif_api.h"
+#include <bluetooth/uuid.h>
+
 using namespace std;
 
 unsigned long voice_codec_count, media_codec_count, qos_settings_count;
@@ -58,6 +61,11 @@ std::vector<codec_config>bap_media_codec;
 std::vector<qos_config>bap_qos_low_lat_voice;
 std::vector<qos_config>bap_qos_low_lat_media;
 std::vector<qos_config>bap_qos_high_rel_media;
+
+std::vector<codec_config>gmap_voice_codec;
+std::vector<codec_config>gmap_media_codec;
+std::vector<qos_config>gmap_qos_low_lat_voice;
+std::vector<qos_config>gmap_qos_low_lat_media;
 
 vector<CodecConfig> get_all_codec_configs(uint8_t profile, uint8_t context)
 {
@@ -84,6 +92,16 @@ vector<CodecConfig> get_all_codec_configs(uint8_t profile, uint8_t context)
     } else {
       // if no valid context is provided, use voice context
       vptr = &bap_voice_codec;
+    }
+  } else if (profile == GMAP) {
+    if (context == VOICE_CONTEXT) {
+      vptr = &gmap_voice_codec;
+    }
+    else if(context == MEDIA_CONTEXT) {
+      vptr = &gmap_media_codec;
+    } else {
+      // if no valid context is provided, use media context
+      vptr = &gmap_media_codec;
     }
   }
 
@@ -118,7 +136,7 @@ vector<CodecConfig> get_all_codec_configs(uint8_t profile, uint8_t context)
 
     if (vptr->at(i).frame_dur_msecs == FRM_DURATION_7_5_MS)
       UpdateFrameDuration(&temp_config, static_cast<uint8_t>(CodecFrameDuration::FRAME_DUR_7_5));
-    else
+    else if (vptr->at(i).frame_dur_msecs == FRM_DURATION_10_MS)
       UpdateFrameDuration(&temp_config, static_cast<uint8_t>(CodecFrameDuration::FRAME_DUR_10));
 
     UpdateOctsPerFrame(&temp_config, vptr->at(i).oct_per_codec_frm);
@@ -155,6 +173,16 @@ vector<CodecConfig> get_preferred_codec_configs(uint8_t profile, uint8_t context
       // if no valid context is provided, use voice context
       vptr = &bap_voice_codec;
     }
+  } else if (profile == GMAP) {
+    if (context == VOICE_CONTEXT) {
+      vptr = &gmap_voice_codec;
+    }
+    else if(context == MEDIA_CONTEXT) {
+      vptr = &gmap_media_codec;
+    } else {
+      // if no valid context is provided, use media context
+      vptr = &gmap_media_codec;
+    }
   }
 
   for (uint8_t i = 0; i < (uint8_t)vptr->size(); i++) {
@@ -189,7 +217,7 @@ vector<CodecConfig> get_preferred_codec_configs(uint8_t profile, uint8_t context
 
       if (vptr->at(i).frame_dur_msecs == FRM_DURATION_7_5_MS)
         UpdateFrameDuration(&temp_config, static_cast<uint8_t>(CodecFrameDuration::FRAME_DUR_7_5));
-      else
+      else if (vptr->at(i).frame_dur_msecs == FRM_DURATION_10_MS)
         UpdateFrameDuration(&temp_config, static_cast<uint8_t>(CodecFrameDuration::FRAME_DUR_10));
 
       UpdateOctsPerFrame(&temp_config, vptr->at(i).oct_per_codec_frm);
@@ -221,6 +249,11 @@ vector<QoSConfig> get_all_qos_params(uint8_t profile, uint8_t context)
        vptr = &bap_qos_low_lat_media;
     else if (context == MEDIA_HR_CONTEXT)
        vptr = &bap_qos_high_rel_media;
+  } else if (profile == GMAP) {
+    if (context == VOICE_CONTEXT)
+       vptr =  &gmap_qos_low_lat_voice;
+    else if (context == MEDIA_LL_CONTEXT)
+       vptr = &gmap_qos_low_lat_media;
   }
 
   for (uint8_t i = 0; i < (uint8_t)vptr->size(); i++) {
@@ -315,6 +348,11 @@ vector<QoSConfig> get_qos_params_for_codec(uint8_t profile, uint8_t context, Cod
        vptr = &bap_qos_low_lat_media;
     else if (context == MEDIA_HR_CONTEXT)
        vptr = &bap_qos_high_rel_media;
+  } else if (profile == GMAP) {
+    if (context == VOICE_CONTEXT)
+       vptr =  &gmap_qos_low_lat_voice;
+    else if (context == MEDIA_LL_CONTEXT)
+       vptr = &gmap_qos_low_lat_media;
   }
 
   for (uint8_t i = 0; i < (uint8_t)vptr->size(); i++) {
@@ -414,6 +452,12 @@ void parseCodecConfigs(xmlNode *input_node, int context)
              } else if (context == MEDIA_CONTEXT) {
                bap_media_codec.push_back(temp_codec_config);
              }
+           } else if (current_profile == GMAP) {
+             if (context == VOICE_CONTEXT) {
+               gmap_voice_codec.push_back(temp_codec_config);
+             } else if (context == MEDIA_CONTEXT) {
+               gmap_media_codec.push_back(temp_codec_config);
+             }
            }
 
            TempFieldsCount = 0;
@@ -430,10 +474,19 @@ void parseCodecConfigs(xmlNode *input_node, int context)
    } // end of for
    if(context == VOICE_CONTEXT && TempCodecCount == voice_codec_count)
    {
-     BTIF_TRACE_IMP("All %ld CG codecs are parsed successfully\n", voice_codec_count);
-   } else if(context == MEDIA_CONTEXT && TempCodecCount == media_codec_count)
+     if (current_profile != GMAP) {
+       BTIF_TRACE_IMP("All %ld CG codecs are parsed successfully\n", voice_codec_count);
+     } else {
+       BTIF_TRACE_IMP("All %ld GAT Rx codecs are parsed successfully\n", voice_codec_count);
+     }
+   }
+   else if(context == MEDIA_CONTEXT && TempCodecCount == media_codec_count)
    {
-     BTIF_TRACE_IMP("All %ld UMS codecs are parsed successfully\n", voice_codec_count);
+     if (current_profile != GMAP) {
+       BTIF_TRACE_IMP("All %ld UMS codecs are parsed successfully\n", media_codec_count);
+     } else {
+       BTIF_TRACE_IMP("All %ld GAT Tx codecs are parsed successfully\n", media_codec_count);
+     }
    }
 }
 
@@ -520,6 +573,12 @@ void parseQoSConfigs(xmlNode *QoSInputNode, int context)
               } else if (context == MEDIA_HR_CONTEXT) {
                 bap_qos_high_rel_media.push_back(temp_qos_config);
               }
+            } else if(current_profile == GMAP) {
+              if (context == VOICE_CONTEXT) {
+                gmap_qos_low_lat_voice.push_back(temp_qos_config);
+              } else if (context == MEDIA_LL_CONTEXT) {
+                gmap_qos_low_lat_media.push_back(temp_qos_config);
+              }
             }
 
             TempQoSFieldsCount = 0;
@@ -536,7 +595,22 @@ void parseQoSConfigs(xmlNode *QoSInputNode, int context)
   }
   if(TempQoSCodecCount == qos_settings_count)
   {
-    BTIF_TRACE_IMP("All %ld QoS Codecs are parsed successfully \n", qos_settings_count);
+    if(context == VOICE_CONTEXT)
+    {
+      if (current_profile != GMAP) {
+        BTIF_TRACE_IMP("All %ld CG Qos Config are parsed successfully\n", qos_settings_count);
+      } else {
+        BTIF_TRACE_IMP("All %ld GAT Rx Qos Config are parsed successfully\n", qos_settings_count);
+      }
+    }
+    else if(context == MEDIA_CONTEXT)
+    {
+      if (current_profile != GMAP) {
+        BTIF_TRACE_IMP("All %ld UMS Qos Config are parsed successfully\n", qos_settings_count);
+      } else {
+        BTIF_TRACE_IMP("All %ld GAT Tx Qos Config are parsed successfully\n", qos_settings_count);
+      }
+    }
   }
 }
 
@@ -567,6 +641,12 @@ void parse_xml(xmlNode *inputNode)
              BTIF_TRACE_IMP("BAP configs being parsed\n");
              current_profile = BAP;
           }
+          if (!xmlStrcmp (node->name, (const xmlChar *) "GMAP"))
+          {
+             BTIF_TRACE_IMP("GMAP configs being parsed\n");
+             current_profile = GMAP;
+          }
+
           if (!xmlStrcmp (node->name, (const xmlChar *) "CodecCapabilitiesForVoice"))
           {
             voice_codec_count = xmlChildElementCount(node);
@@ -607,17 +687,15 @@ void btif_tmap_init() {
   xmlNode *root_element = NULL;
 
   doc = xmlReadFile(LEAUDIO_CONFIG_PATH, NULL, 0);
-
   if (doc == NULL) {
     BTIF_TRACE_ERROR("Could not parse the XML file");
   }
 
   root_element = xmlDocGetRootElement(doc);
-
   parse_xml(root_element);
-
-
   xmlFreeDoc(doc);
-
   xmlCleanupParser();
+
+  //Register Audio Gaming Service UUID (GMAP) with Gattc
+  btif_register_uuid_srvc_disc(bluetooth::Uuid::FromString("12994b7e-6d47-4215-8c9e-aae9a1095ba3"));
 }
