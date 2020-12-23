@@ -59,6 +59,12 @@ namespace android {
       return JNI_ERR;
     }
 
+    status = android::register_com_android_bluetooth_vcp_controller(env);
+    if (status < 0) {
+      ALOGE("jni vcp controller registration failure: %d", status);
+      return JNI_ERR;
+    }
+
     return JNI_VERSION_1_6;
   }
 }
