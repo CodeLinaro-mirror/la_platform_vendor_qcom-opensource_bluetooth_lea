@@ -45,8 +45,9 @@ import android.text.TextUtils;
 import com.android.settings.R;
 import com.android.settingslib.bluetooth.BluetoothDeviceFilter;
 import com.android.settingslib.bluetooth.CachedBluetoothDevice;
+import com.android.settingslib.bluetooth.VendorCachedBluetoothDevice;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
-import com.android.settingslib.bluetooth.BassclientProfile;
+import com.android.settingslib.bluetooth.BCProfile;
 
 import android.bluetooth.BleBroadcastAudioScanAssistManager;
 import android.bluetooth.BleBroadcastAudioScanAssistCallback;
@@ -63,11 +64,11 @@ import android.widget.AdapterView;
 import android.widget.CheckedTextView;
 
 /**
- * BluetoothAssistanceScanDetail is a page to scan bluetooth devices and pair them.
+ * BluetoothSADetail is a page to scan bluetooth devices and pair them.
  */
-public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment implements
+public class BluetoothSADetail extends DeviceListPreferenceFragment implements
         Indexable {
-    private static final String TAG = "BluetoothAssistanceScanDetail";
+    private static final String TAG = "BluetoothSADetail";
     private static final boolean DBG = true;
 
     public static final String KEY_DEVICE_ADDRESS = "device_address";
@@ -224,7 +225,9 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
             //if (mFilter.matches(cachedDevice.getDevice())) {
                createDevicePreference(cachedDevice);
             //}
-            cachedDevice.setScanResult(res);
+            //
+            VendorCachedBluetoothDevice vDev = VendorCachedBluetoothDevice.getVendorCachedBluetoothDevice(cachedDevice, mProfileManager);
+            vDev.setScanResult(res);
         };
 
         public void onBleBroadcastSourceSelected(BluetoothDevice rcvr, int status,
@@ -306,7 +309,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     };
 
 
-    public BluetoothAssistanceScanDetail() {
+    public BluetoothSADetail() {
         super(DISALLOW_CONFIG_BLUETOOTH);
     }
 
@@ -359,11 +362,9 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
             if (mProfileManager == null) {
                 mProfileManager = mLocalManager.getProfileManager();
             }
-            BassclientProfile bassProfile = mProfileManager.getBassclientProfile();
-            mScanAssistManager = bassProfile.getBroadcastAudioScanAssistManager(
+            BCProfile bcProfile = (BCProfile)mProfileManager.getBCProfile();
+            mScanAssistManager = bcProfile.getBSAManager(
                                   mCachedDevice.getDevice(), mScanAssistCallback);
-            //mScanAssistManager = BleBroadcastAudioScanAssistManager.getBroadcastAudioScanAssistManager(
-            //                      mContext, mCachedDevice.getDevice(), mScanAssistCallback);
             if (mScanAssistManager == null) {
                 Log.e(TAG, "On Start: not able to instantiate scanAssistManager");
                 //return;
@@ -394,8 +395,8 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
             return;
         } else {
             mProfileManager = mLocalManager.getProfileManager();
-              BassclientProfile bassProfile = mProfileManager.getBassclientProfile();
-            mScanAssistManager = bassProfile.getBroadcastAudioScanAssistManager(
+            BCProfile bcProfile = (BCProfile)mProfileManager.getBCProfile();
+            mScanAssistManager = bcProfile.getBSAManager(
                                   mCachedDevice.getDevice(), mScanAssistCallback);
             if (mScanAssistManager == null) {
                 Log.e(TAG, "not able to instantiate scanAssistManager");
@@ -553,7 +554,7 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
                         mBroadcastPinCode = null;
                     }
                 }
-                if (mScanAssistManager != null) {
+                if (mScanAssistManager != null && clickedDevice != null) {
                      mScanAssistManager.addBroadcastSource(clickedDevice.getDevice(),
                                                            /*getSyncStateFromSelection(mSyncState)*/
                                                            BleBroadcastAudioScanAssistManager.SYNC_METADATA_AUDIO,
@@ -582,9 +583,10 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
     void onDevicePreferenceClick(BluetoothDevicePreference btPreference) {
         disableScanning();
         clickedDevice = btPreference.getBluetoothDevice();
+		VendorCachedBluetoothDevice vDevice = VendorCachedBluetoothDevice.getVendorCachedBluetoothDevice(clickedDevice, mProfileManager);
         if (mScanAssistManager != null) {
             BroadcastScanAssistanceUtils.debug(TAG, "calling selectAudioSource");
-            mScanAssistManager.selectBroadcastSource(btPreference.getCachedDevice().getScanResult(), mGroupOperation);
+            mScanAssistManager.selectBroadcastSource(vDevice.getScanResult(), mGroupOperation);
         }
     }
     void updateContent(int bluetoothState) {
@@ -617,7 +619,6 @@ public class BluetoothAssistanceScanDetail extends DeviceListPreferenceFragment 
 
     @Override
     public void onBluetoothStateChanged(int bluetoothState) {
-        //TBD: can be removed
         super.onBluetoothStateChanged(bluetoothState);
         updateContent(bluetoothState);
         if (bluetoothState == BluetoothAdapter.STATE_ON) {

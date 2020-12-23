@@ -160,8 +160,8 @@ public final class BleBroadcastAudioScanAssistManager {
      * @hide
      */
     @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
-    public static final String ACTION_BROADCAST_RECEIVER_STATE =
-            "android.bluetooth.BleBroadcastAudioScanAssistManager.action.BROADCAST_RECIEVER_STATE";
+    public static final String ACTION_BROADCAST_SOURCE_INFO =
+            "android.bluetooth.BroadcastAudioSAManager.action.BROADCAST_SOURCE_INFO";
 
 
     // These callbacks run on the main thread.

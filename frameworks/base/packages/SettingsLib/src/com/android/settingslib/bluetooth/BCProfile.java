@@ -25,17 +25,22 @@ import android.bluetooth.BluetoothScanOffloader;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.util.Log;
+import android.os.ParcelUuid;
 import android.bluetooth.BleBroadcastAudioScanAssistManager;
 import android.bluetooth.BleBroadcastAudioScanAssistCallback;
+import android.content.Intent;
+import android.bluetooth.BleBroadcastSourceInfo;
 
 import com.android.settingslib.R;
 import android.os.SystemProperties;
+import android.os.Handler;
+
 
 import java.util.ArrayList;
 import java.util.List;
 
-public class BassclientProfile implements LocalBluetoothProfile {
-    private static final String TAG = "BassclientProfile";
+public class BCProfile implements LocalBluetoothProfile {
+    private static final String TAG = "BCProfile";
     private static boolean V = true;
 
     private Context mContext;
@@ -45,7 +50,7 @@ public class BassclientProfile implements LocalBluetoothProfile {
 
     private final CachedBluetoothDeviceManager mDeviceManager;
 
-    static final String NAME = "BassclientProfile";
+    static final String NAME = "BCProfile";
     private final LocalBluetoothProfileManager mProfileManager;
 
     // Order of this profile in device profiles list
@@ -76,7 +81,7 @@ public class BassclientProfile implements LocalBluetoothProfile {
 
     @Override
     public int getProfileId() {
-        return BluetoothProfile.BASS_CLIENT;
+        return BluetoothProfile.BC_PROFILE;
     }
 
     @Override
@@ -86,7 +91,7 @@ public class BassclientProfile implements LocalBluetoothProfile {
             return false;
         }
         if (enabled) {
-            Log.d(TAG, "BassclientProfile: " + device + ":" + enabled);
+            Log.d(TAG, "BCProfile: " + device + ":" + enabled);
             if (mService.getConnectionPolicy(device) < BluetoothProfile.CONNECTION_POLICY_ALLOWED) {
                 isEnabled = mService.setConnectionPolicy(device, BluetoothProfile.CONNECTION_POLICY_ALLOWED);
             }
@@ -111,13 +116,13 @@ public class BassclientProfile implements LocalBluetoothProfile {
         return BluetoothProfile.CONNECTION_POLICY_ALLOWED;
     }
 
-    BassclientProfile(Context context, CachedBluetoothDeviceManager deviceManager,
+    BCProfile(Context context, CachedBluetoothDeviceManager deviceManager,
             LocalBluetoothProfileManager profileManager) {
         mContext = context;
         mDeviceManager = deviceManager;
         mProfileManager = profileManager;
         BluetoothAdapter.getDefaultAdapter().getProfileProxy(context,
-                new BassclientServiceListener(), BluetoothProfile.BASS_CLIENT);
+                new BassclientServiceListener(), BluetoothProfile.BC_PROFILE);
     }
 
     public boolean accessProfileEnabled() {
@@ -172,13 +177,13 @@ public class BassclientProfile implements LocalBluetoothProfile {
     }
 
     public boolean connect(BluetoothDevice device) {
-        Log.d(TAG, "BassclientProfile Connect to  device: " + device);
+        Log.d(TAG, "BCProfile Connect to  device: " + device);
         if (mService == null) return false;
         return mService.connect(device);
     }
 
     public boolean disconnect(BluetoothDevice device) {
-        Log.d(TAG, "BassclientProfile disonnect to  device: " + device);
+        Log.d(TAG, "BCProfile disonnect to  device: " + device);
         if (mService == null) return false;
         // Downgrade priority as user is disconnecting the Bassclient.
         if (mService.getConnectionPolicy(device) > BluetoothProfile.PRIORITY_ON){
@@ -221,10 +226,10 @@ public class BassclientProfile implements LocalBluetoothProfile {
     }
 
     public int getNameResource(BluetoothDevice device) {
-        return R.string.bluetooth_profile_bass_client;
+        return R.string.bluetooth_profile_bc;
     }
 
-    public BleBroadcastAudioScanAssistManager getBroadcastAudioScanAssistManager(BluetoothDevice device,
+    public BleBroadcastAudioScanAssistManager getBSAManager(BluetoothDevice device,
                                                   BleBroadcastAudioScanAssistCallback callback) {
         if (mService == null) {
             Log.d(TAG, "getBroadcastAudioScanAssistManager: service is null");
@@ -237,10 +242,10 @@ public class BassclientProfile implements LocalBluetoothProfile {
         int state = getConnectionStatus(device);
         switch (state) {
             case BluetoothProfile.STATE_DISCONNECTED:
-                return R.string.bluetooth_bass_client_profile_summary_use_for;
+                return R.string.bluetooth_bc_profile_summary_use_for;
 
             case BluetoothProfile.STATE_CONNECTED:
-                return R.string.bluetooth_bass_client_profile_summary_connected;
+                return R.string.bluetooth_bc_profile_summary_connected;
 
             default:
                 return BluetoothUtils.getConnectionStateSummary(state);
@@ -255,7 +260,7 @@ public class BassclientProfile implements LocalBluetoothProfile {
         Log.d(TAG, "finalize()");
         if (mService != null) {
             try {
-                BluetoothAdapter.getDefaultAdapter().closeProfileProxy(BluetoothProfile.BASS_CLIENT,
+                BluetoothAdapter.getDefaultAdapter().closeProfileProxy(BluetoothProfile.BC_PROFILE,
                                                                        mService);
                 mService = null;
             }catch (Throwable t) {
@@ -264,9 +269,29 @@ public class BassclientProfile implements LocalBluetoothProfile {
         }
     }
 
-    static boolean isBassclientSupported() {
-        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
-        Log.d(TAG, "BluetoothScanOffloader: isBassclientSupported returns " + isBassclientSupported);
-        return isBassclientSupported;
+    static boolean isBCSupported() {
+        boolean isBCSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
+        Log.d(TAG, "BassClientProfile: isBCSupported returns " + isBCSupported);
+        return isBCSupported;
     }
+
+    
+    static public boolean isBASeeker(ParcelUuid[] uuids) {
+       //always send true
+       boolean isSeeker = SystemProperties.getBoolean("persist.vendor.service.bt.baseeker", false);;
+       ParcelUuid sd = ParcelUuid.fromString("00008FDB-0000-1000-8000-00805F9B34FB");
+       if (isBCSupported()) {
+           if (uuids != null) {
+               for (ParcelUuid uid : uuids) {
+                  if (uid.equals(sd)) {
+                        Log.d(TAG, "SD uuid present");
+                      isSeeker = true;
+                  }
+               }
+           }
+       }
+       Log.d(TAG,"isBASeeker returns:" + isSeeker);
+       return isSeeker;
+    }
+
 }

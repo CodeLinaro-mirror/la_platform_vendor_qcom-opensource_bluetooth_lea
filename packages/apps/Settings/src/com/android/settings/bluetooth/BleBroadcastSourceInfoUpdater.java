@@ -33,7 +33,9 @@ import com.android.settings.widget.GearPreference;
 import com.android.settingslib.bluetooth.BluetoothCallback;
 import com.android.settingslib.bluetooth.BluetoothDeviceFilter;
 import com.android.settingslib.bluetooth.CachedBluetoothDevice;
+import com.android.settingslib.bluetooth.VendorCachedBluetoothDevice;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
+import com.android.settingslib.bluetooth.LocalBluetoothManager;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -49,8 +51,8 @@ import java.lang.Integer;
  * In {@link BleBroadcastSourceInfoUpdater}, it uses {@link BluetoothDeviceFilter.Filter} to detect
  * whether the {@link CachedBluetoothDevice} is relevant.
  */
-public abstract class BleBroadcastSourceInfoUpdater implements CachedBluetoothDevice.Callback
-                                             {
+public abstract class BleBroadcastSourceInfoUpdater implements CachedBluetoothDevice.Callback,
+                                                             BluetoothCallback {
     private static final String TAG = "BleBroadcastSourceInfoUpdater";
     private static final boolean DBG = false;
 
@@ -59,6 +61,8 @@ public abstract class BleBroadcastSourceInfoUpdater implements CachedBluetoothDe
     protected Context mPrefContext;
     protected DashboardFragment mFragment;
     protected final CachedBluetoothDevice mCachedDevice;
+    protected final VendorCachedBluetoothDevice mVendorCachedDevice;
+    private LocalBluetoothManager mLocalManager;
 
     final GearPreference.OnGearClickListener mSourceInfoEntryListener = pref -> {
         launchSourceInfoDetails(pref);
@@ -74,9 +78,14 @@ public abstract class BleBroadcastSourceInfoUpdater implements CachedBluetoothDe
             BleBroadcastSourceInfoPreferenceCallback aBleSourceInfoPreferenceCallback,
             CachedBluetoothDevice device) {
         mCachedDevice = device;
+        LocalBluetoothManager mgr = Utils.getLocalBtManager(mPrefContext);
+        LocalBluetoothProfileManager profileManager = mgr.getProfileManager();
+        mVendorCachedDevice = VendorCachedBluetoothDevice.getVendorCachedBluetoothDevice(device, profileManager);
         mFragment = fragment;
         mBleSourceInfoPreferenceCallback = aBleSourceInfoPreferenceCallback;
         mPreferenceMap = new HashMap<Integer, Preference>();
+        mLocalManager = Utils.getLocalBtManager(mPrefContext);
+        mLocalManager.getEventManager().registerCallback(this);
     }
 
     /**
@@ -94,14 +103,23 @@ public abstract class BleBroadcastSourceInfoUpdater implements CachedBluetoothDe
         mCachedDevice.unregisterCallback(this);
     }
 
+    @Override
+    public void onBluetoothStateChanged(int bluetoothState) {
+        BroadcastScanAssistanceUtils.debug(TAG, "onBluetoothStateChanged");
+        if (bluetoothState == BluetoothAdapter.STATE_OFF) {
+            removeAllBleBroadcastSourceInfosFromPreference();
+        }
+        //forceUpdate();
+    }
+
     /**
      * Force to update the list of bluetooth devices
      */
     public void forceUpdate() {
         if (mCachedDevice != null &&
-              mCachedDevice.getNumberOfBleBroadcastReceiverStates() > 0) {
+              mVendorCachedDevice.getNumberOfBleBroadcastReceiverStates() > 0) {
             final Map<Integer, BleBroadcastSourceInfo> srcInfos =
-                    mCachedDevice.getAllBleBroadcastreceiverStates();
+                    mVendorCachedDevice.getAllBleBroadcastreceiverStates();
             if (srcInfos == null) {
                 Log.e(TAG, "srcInfos is null");
                 return;

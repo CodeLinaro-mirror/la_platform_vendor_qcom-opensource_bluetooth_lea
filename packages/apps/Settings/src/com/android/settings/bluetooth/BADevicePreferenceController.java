@@ -36,10 +36,10 @@ import com.android.settingslib.core.lifecycle.events.OnStart;
 import com.android.settingslib.core.lifecycle.events.OnStop;
 import android.util.Log;
 
-public class BroadcastAssistedDevicePreferenceController extends BasePreferenceController
+public class BADevicePreferenceController extends BasePreferenceController
         implements LifecycleObserver, OnStart, OnStop, BleBroadcastSourceInfoPreferenceCallback {
 
-    private static final String TAG = "BroadcastAssistedDevicePreferenceController";
+    private static final String TAG = "BADevicePreferenceController";
     //Up to 3 Elements can be viewed here
     private static final int MAX_DEVICE_NUM = 3;
 
@@ -48,7 +48,7 @@ public class BroadcastAssistedDevicePreferenceController extends BasePreferenceC
     private int mPreferenceSize;
     private CachedBluetoothDevice mCachedDevice;
 
-    public BroadcastAssistedDevicePreferenceController(Context context, String preferenceKey) {
+    public BADevicePreferenceController(Context context, String preferenceKey) {
         super(context, preferenceKey);
 
         BroadcastScanAssistanceUtils.debug(TAG, "constructor: KEY" + preferenceKey);
@@ -96,7 +96,7 @@ public class BroadcastAssistedDevicePreferenceController extends BasePreferenceC
         BroadcastScanAssistanceUtils.debug(TAG, "Init");
         mCachedDevice = device;
         mBleSourceInfoUpdater = new BluetoothBroadcastSourceInfoEntries(fragment.getContext(),
-                fragment, BroadcastAssistedDevicePreferenceController.this,
+                fragment, BADevicePreferenceController.this,
                 device);
         mPreferenceSize = 0;
     }

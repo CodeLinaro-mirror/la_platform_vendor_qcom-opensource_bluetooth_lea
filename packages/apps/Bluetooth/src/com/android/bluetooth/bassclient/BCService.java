@@ -619,7 +619,7 @@ public class BCService extends ProfileService {
         }
         boolean setSuccessfully;
         setSuccessfully = mAdapterService.getDatabase()
-                .setProfileConnectionPolicy(device, BluetoothProfile.BASS_CLIENT, connectionPolicy);
+                .setProfileConnectionPolicy(device, BluetoothProfile.BC_PROFILE, connectionPolicy);
         if (setSuccessfully && connectionPolicy == BluetoothProfile.CONNECTION_POLICY_ALLOWED) {
             connect(device);
         } else if (setSuccessfully
@@ -644,7 +644,7 @@ public class BCService extends ProfileService {
     public int getConnectionPolicy(BluetoothDevice device) {
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
         return mAdapterService.getDatabase()
-                .getProfileConnectionPolicy(device, BluetoothProfile.BASS_CLIENT);
+                .getProfileConnectionPolicy(device, BluetoothProfile.BC_PROFILE);
     }
 
     public void sendBroadcastSourceSelectedCallback(BluetoothDevice device, List<BleBroadcastSourceChannel> bChannels, int status){

@@ -39,8 +39,10 @@ import com.android.settingslib.widget.ActionButtonsPreference;
 
 import com.android.settingslib.bluetooth.A2dpProfile;
 import com.android.settingslib.bluetooth.CachedBluetoothDevice;
+import com.android.settingslib.bluetooth.VendorCachedBluetoothDevice;
 import com.android.settingslib.bluetooth.LocalBluetoothProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
+import com.android.settingslib.bluetooth.LocalBluetoothManager;
 import com.android.settingslib.bluetooth.MapProfile;
 import com.android.settingslib.bluetooth.PanProfile;
 import com.android.settingslib.bluetooth.PbapServerProfile;
@@ -87,6 +89,7 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
     private static final String KEY_REMOVE_SOURCE_INFO = "bcast_si_remove_button";
 
     private CachedBluetoothDevice mCachedDevice;
+    private VendorCachedBluetoothDevice mVendorCachedDevice;
     private PreferenceCategory mSourceInfoContainer;
 
     private Preference mSourceIdPref;
@@ -123,7 +126,10 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
         Context mContext = context;
         mBleBroadcastSourceInfo = bleSourceInfo;
         mCachedDevice = device;
-        mScanAssistanceMgr = device.getScanAssistManager();
+        LocalBluetoothManager mgr = Utils.getLocalBtManager(context);
+        LocalBluetoothProfileManager profileManager = mgr.getProfileManager();
+        mVendorCachedDevice = VendorCachedBluetoothDevice.getVendorCachedBluetoothDevice(device, profileManager);
+        mScanAssistanceMgr = mVendorCachedDevice.getScanAssistManager();
         lifecycle.addObserver(this);
         mSourceInfoIndex = sourceInfoIndex;
         clearInputs();
@@ -328,7 +334,7 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
         //update the Local variable If the receiverState is
         //updated with some values
         final Map<Integer, BleBroadcastSourceInfo>  srcInfos =
-                    mCachedDevice.getAllBleBroadcastreceiverStates();
+                    mVendorCachedDevice.getAllBleBroadcastreceiverStates();
         if (srcInfos == null) {
             return;
         }

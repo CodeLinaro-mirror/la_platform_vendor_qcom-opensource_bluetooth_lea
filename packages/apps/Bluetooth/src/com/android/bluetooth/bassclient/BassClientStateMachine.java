@@ -633,7 +633,7 @@ final class BassClientStateMachine extends StateMachine {
     private void broadcastReceiverState(BleBroadcastSourceInfo state, int index, int max_num_srcInfos) {
         log("broadcastReceiverState: " + mDevice);
 
-        Intent intent = new Intent(BleBroadcastAudioScanAssistManager.ACTION_BROADCAST_RECEIVER_STATE);
+        Intent intent = new Intent(BleBroadcastAudioScanAssistManager.ACTION_BROADCAST_SOURCE_INFO);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, mDevice);
         intent.putExtra(BleBroadcastSourceInfo.EXTRA_SOURCE_INFO, state);
         intent.putExtra(BleBroadcastSourceInfo.EXTRA_SOURCE_INFO_INDEX, index);

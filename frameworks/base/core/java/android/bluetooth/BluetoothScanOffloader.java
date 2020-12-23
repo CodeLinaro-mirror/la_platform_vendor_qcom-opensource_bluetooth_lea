@@ -116,11 +116,11 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
      */
     @SdkConstant(SdkConstantType.BROADCAST_INTENT_ACTION)
     public static final String ACTION_CONNECTION_STATE_CHANGED =
-            "android.bluetooth.bassclient.profile.action.CONNECTION_STATE_CHANGED";
+            "android.bluetooth.bc.profile.action.CONNECTION_STATE_CHANGED";
 
 
     private final BluetoothProfileConnector<IBluetoothScanOffloader> mProfileConnector =
-            new BluetoothProfileConnector(this, BluetoothProfile.BASS_CLIENT,
+            new BluetoothProfileConnector(this, BluetoothProfile.BC_PROFILE,
                     "BluetoothScanOffloader", IBluetoothScanOffloader.class.getName()) {
                 @Override
                 public IBluetoothScanOffloader getServiceInterface(IBinder service) {

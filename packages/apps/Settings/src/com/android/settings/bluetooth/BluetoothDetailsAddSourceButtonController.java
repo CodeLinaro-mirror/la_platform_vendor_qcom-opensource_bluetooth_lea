@@ -25,7 +25,7 @@ import com.android.settings.R;
 import com.android.settingslib.bluetooth.CachedBluetoothDevice;
 import com.android.settingslib.core.lifecycle.Lifecycle;
 import com.android.settingslib.widget.ActionButtonsPreference;
-import com.android.settingslib.bluetooth.BassclientProfile;
+import com.android.settingslib.bluetooth.BCProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
 import com.android.settingslib.bluetooth.LocalBluetoothManager;
 import android.util.Log;
@@ -39,19 +39,19 @@ import android.bluetooth.BluetoothProfile;
  * This class adds two buttons: one to connect/disconnect from a device (depending on the current
  * connected state), and one to "Search for LE audio Broadcast sources" around.
  */
-public class BluetoothDetailsAssistanceButtonController extends BluetoothDetailsController
+public class BluetoothDetailsAddSourceButtonController extends BluetoothDetailsController
                                     implements CachedBluetoothDevice.Callback {
     private static final String KEY_ACTION_BUTTONS = "broadcast_assist_buttons";
-    private static final String TAG = "BluetoothDetailsAssistanceButtonController";
+    private static final String TAG = "BluetoothDetailsAddSourceButtonController";
     private boolean mIsConnected = false;
 
     private ActionButtonsPreference mActionButtons;
     protected LocalBluetoothProfileManager mProfileManager;
     private LocalBluetoothManager mLocalBluetoothManager;
-    private  BassclientProfile mBassProfile = null;
+    private  BCProfile mBCProfile = null;
 
 
-    public BluetoothDetailsAssistanceButtonController(Context context, PreferenceFragmentCompat fragment,
+    public BluetoothDetailsAddSourceButtonController(Context context, PreferenceFragmentCompat fragment,
             CachedBluetoothDevice device, Lifecycle lifecycle) {
         super(context, fragment, device, lifecycle);
         device.registerCallback(this);
@@ -60,13 +60,13 @@ public class BluetoothDetailsAssistanceButtonController extends BluetoothDetails
 
     private void onAddLESourcePressed() {
          final Bundle args = new Bundle();
-         args.putString(BluetoothAssistanceScanDetail.KEY_DEVICE_ADDRESS,
+         args.putString(BluetoothSADetail.KEY_DEVICE_ADDRESS,
                  mCachedDevice.getDevice().getAddress());
-         args.putShort(BluetoothAssistanceScanDetail.KEY_GROUP_OP,
+         args.putShort(BluetoothSADetail.KEY_GROUP_OP,
                  (short)0);
 
         new SubSettingLauncher(mContext)
-                .setDestination(BluetoothAssistanceScanDetail.class.getName())
+                .setDestination(BluetoothSADetail.class.getName())
                 .setArguments(args)
                 .setTitleRes(R.string.bluetooth_search_broadcasters)
                 .setSourceMetricsCategory(SettingsEnums.BLUETOOTH_DEVICE_PICKER)
@@ -83,7 +83,7 @@ public class BluetoothDetailsAssistanceButtonController extends BluetoothDetails
         BroadcastScanAssistanceUtils.debug(TAG, "init");
         mLocalBluetoothManager = Utils.getLocalBtManager(mContext);
         mProfileManager = mLocalBluetoothManager.getProfileManager();
-        mBassProfile = mProfileManager.getBassclientProfile();
+        mBCProfile = (BCProfile)mProfileManager.getBCProfile();
 
         mActionButtons = ((ActionButtonsPreference) screen.findPreference(
                 getPreferenceKey()))
@@ -97,8 +97,8 @@ public class BluetoothDetailsAssistanceButtonController extends BluetoothDetails
     @Override
     protected void refresh() {
         BroadcastScanAssistanceUtils.debug(TAG, "refresh");
-        if (mBassProfile != null) {
-            mIsConnected = mBassProfile.getConnectionStatus(mCachedDevice.getDevice()) == BluetoothProfile.STATE_CONNECTED;
+        if (mBCProfile != null) {
+            mIsConnected = mBCProfile.getConnectionStatus(mCachedDevice.getDevice()) == BluetoothProfile.STATE_CONNECTED;
         }
         if (mIsConnected) {
             mActionButtons
