@@ -49,7 +49,6 @@ bool UpdateCapPreferredContexts(CodecConfig *config, uint16_t contexts);
 bool UpdateCapSupOctsPerFrame(CodecConfig *config,
                                           uint32_t octs_per_frame);
 
-
 bool UpdateCapVendorMetaData(CodecConfig *config, uint32_t meta_data);
 
 uint8_t GetCapSupFrameDurations(CodecConfig *config);

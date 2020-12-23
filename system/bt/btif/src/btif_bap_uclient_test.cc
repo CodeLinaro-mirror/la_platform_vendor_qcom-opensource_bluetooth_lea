@@ -1058,12 +1058,12 @@ class PacsClientCallbacksImpl : public PacsClientCallbacks {
     LOG(INFO) << __func__;
   }
    void OnSearchComplete(int status, const RawAddress& address,
-                         std::vector<bluetooth::bap::pacs::CodecConfig> sink_pac_records,
-                         std::vector<bluetooth::bap::pacs::CodecConfig> src_pac_records,
-                         uint32_t sink_locations,
-                         uint32_t src_locations,
-                         uint32_t available_contexts,
-                         uint32_t supported_contexts) override {
+            std::vector<bluetooth::bap::pacs::CodecConfig> sink_pac_records,
+            std::vector<bluetooth::bap::pacs::CodecConfig> src_pac_records,
+            uint32_t sink_locations,
+            uint32_t src_locations,
+            uint32_t available_contexts,
+            uint32_t supported_contexts) override {
     LOG(WARNING) << __func__;
   }
 };

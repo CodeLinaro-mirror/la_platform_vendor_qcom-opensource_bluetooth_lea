@@ -76,11 +76,13 @@ constexpr uint8_t AVAIL_CONTEXTS  = 0x10;
 constexpr uint8_t SUPP_CONTEXTS   = 0x20;
 constexpr uint8_t ALL_CHARS_READ  = 0x3F;
 
-// TODO to change
-constexpr uint8_t LTV_TYPE_SUP_FREQS       = 0X01;
-constexpr uint8_t LTV_TYPE_SUP_FRAME_DUR   = 0x02;
-constexpr uint8_t LTV_TYPE_CHNL_COUNTS     = 0x03;
-constexpr uint8_t LTV_TYPE_OCTS_PER_FRAME  = 0X04;
+constexpr uint8_t LTV_TYPE_SUP_FREQS              = 0x01;
+constexpr uint8_t LTV_TYPE_SUP_FRAME_DUR          = 0x02;
+constexpr uint8_t LTV_TYPE_CHNL_COUNTS            = 0x03;
+constexpr uint8_t LTV_TYPE_OCTS_PER_FRAME         = 0x04;
+constexpr uint8_t LTV_TYPE_MAX_SUP_FRAMES_PER_SDU = 0x05;
+
+constexpr uint8_t LTV_TYPE_PREF_AUD_CONTEXT       = 0x06;
 
 //constexpr uint16_t SAMPLE_RATE_NONE        = 0x0;
 constexpr uint16_t SAMPLE_RATE_8K          = 0x1 << 0;
@@ -92,6 +94,27 @@ constexpr uint16_t SAMPLE_RATE_48K         = 0x1 << 5;
 
 constexpr uint8_t OLD_CODEC_ID_LC3 = 0x01;
 constexpr uint8_t CODEC_ID_LC3     = 0x07;
+
+constexpr uint8_t DISCOVER_SUCCESS = 0x00;
+constexpr uint8_t DISCOVER_FAIL    = 0xFF;
+
+std::map<uint8_t, CodecSampleRate> freq_map = {
+   {SAMPLE_RATE_8K,   CodecSampleRate::CODEC_SAMPLE_RATE_8000} ,
+   {SAMPLE_RATE_16K,  CodecSampleRate::CODEC_SAMPLE_RATE_16000},
+   {SAMPLE_RATE_24K,  CodecSampleRate::CODEC_SAMPLE_RATE_24000},
+   {SAMPLE_RATE_32K,  CodecSampleRate::CODEC_SAMPLE_RATE_32000},
+   {SAMPLE_RATE_441K, CodecSampleRate::CODEC_SAMPLE_RATE_44100},
+   {SAMPLE_RATE_48K,  CodecSampleRate::CODEC_SAMPLE_RATE_48000}
+};
+
+std::map<uint8_t, uint8_t> ltv_info = {
+   {LTV_TYPE_SUP_FREQS,              0x03},
+   {LTV_TYPE_SUP_FRAME_DUR,          0x02},
+   {LTV_TYPE_CHNL_COUNTS,            0x02},
+   {LTV_TYPE_OCTS_PER_FRAME,         0x05},
+   {LTV_TYPE_MAX_SUP_FRAMES_PER_SDU, 0x02},
+   {LTV_TYPE_PREF_AUD_CONTEXT,       0x03}
+};
 
 enum class ProfleOP {
   CONNECT,
@@ -110,6 +133,20 @@ enum class DevState {
   DISCONNECTING
 };
 
+struct SinkPacsData {
+  uint16_t sink_pac_handle;
+  uint16_t sink_pac_ccc_handle;
+  std::vector<CodecConfig> sink_pac_records;
+  bool read_sink_pac_record;
+};
+
+struct SrcPacsData {
+  uint16_t src_pac_handle;
+  uint16_t src_pac_ccc_handle;
+  std::vector<CodecConfig> src_pac_records;
+  bool read_src_pac_record;
+};
+
 void pacs_gattc_callback(tBTA_GATTC_EVT event, tBTA_GATTC* p_data);
 void encryption_callback(const RawAddress*, tGATT_TRANSPORT, void*,
                          tBTM_STATUS);
@@ -124,13 +161,12 @@ struct PacsDevice {
   /* we are making active attempt to connect to this device, 'direct connect'.
    * This is true only during initial phase of first connection. */
   bool connecting_actively;
+
   uint16_t conn_id;
-  uint16_t sink_pac_handle;
-  uint16_t sink_pac_ccc_handle;
+  std::vector<SinkPacsData>sink_info;
+  std::vector<SrcPacsData>src_info;
   uint16_t sink_loc_handle;
   uint16_t sink_loc_ccc_handle;
-  uint16_t src_pac_handle;
-  uint16_t src_pac_ccc_handle;
   uint16_t src_loc_handle;
   uint16_t src_loc_ccc_handle;
   uint16_t avail_contexts_handle;
@@ -139,8 +175,8 @@ struct PacsDevice {
   uint16_t supp_contexts_ccc_handle;
   uint16_t srv_changed_ccc_handle;
   uint8_t chars_read;
-  std::vector<CodecConfig> sink_pac_records;
-  std::vector<CodecConfig> src_pac_records;
+  std::vector<CodecConfig> consolidated_sink_pac_records;
+  std::vector<CodecConfig> consolidated_src_pac_records;
   uint32_t sink_locations;
   uint32_t src_locations;
   uint32_t available_contexts;
@@ -156,12 +192,8 @@ struct PacsDevice {
     first_connection = false;
     service_changed_rcvd = false;
     conn_id = 0;
-    sink_pac_handle = 0;
-    sink_pac_ccc_handle = 0;
     sink_loc_handle = 0;
     sink_loc_ccc_handle = 0;
-    src_pac_handle = 0;
-    src_pac_ccc_handle = 0;
     src_loc_handle = 0;
     src_loc_ccc_handle = 0;
     avail_contexts_handle = 0;
@@ -321,7 +353,6 @@ class PacsClientImpl : public PacsClient {
         dev->profile_queue.push_back(op);
       } break;
       case DevState::CONNECTED: {
-        // TODO
         // add it to the client id list if not already done
         auto iter = std::find_if(dev->connected_client_list.begin(),
                                  dev->connected_client_list.end(),
@@ -453,8 +484,10 @@ class PacsClientImpl : public PacsClient {
           if (iter != callbacks.end()) {
             LOG(WARNING) << __func__ << ": OnSearchComplete";
             PacsClientCallbacks *callback = iter->second;
-            callback->OnSearchComplete(0, dev->address, dev->sink_pac_records,
-                                       dev->src_pac_records,
+            callback->OnSearchComplete(DISCOVER_SUCCESS,
+                                       dev->address,
+                                       dev->consolidated_sink_pac_records,
+                                       dev->consolidated_src_pac_records,
                                        dev->sink_locations,
                                        dev->src_locations,
                                        dev->available_contexts,
@@ -462,8 +495,16 @@ class PacsClientImpl : public PacsClient {
           }
           break;
         }
+
         // reset it
         dev->chars_read = 0x00;
+        dev->sink_info.clear();
+        dev->src_info.clear();
+        dev->consolidated_sink_pac_records.clear();
+        dev->consolidated_src_pac_records.clear();
+        //TODO
+        //btif_bap_remove_record()
+
         // queue the request to GATT queue module
         GattOpsQueue::ServiceSearch(client_id, dev->conn_id, &PACS_UUID);
       } break;
@@ -862,9 +903,13 @@ class PacsClientImpl : public PacsClient {
       LOG(ERROR) << __func__ << ": Service discovery failed";
       if (iter != callbacks.end()) {
         PacsClientCallbacks *callback = iter->second;
-        callback->OnSearchComplete(0xFF, dev->address, dev->sink_pac_records,
-                                   dev->src_pac_records, dev->sink_locations,
-                                   dev->src_locations, dev->available_contexts,
+        callback->OnSearchComplete(DISCOVER_FAIL,
+                                   dev->address,
+                                   dev->consolidated_sink_pac_records,
+                                   dev->consolidated_src_pac_records,
+                                   dev->sink_locations,
+                                   dev->src_locations,
+                                   dev->available_contexts,
                                    dev->supported_contexts);
       }
       return;
@@ -887,8 +932,8 @@ class PacsClientImpl : public PacsClient {
         }
       }
     } else {
-      LOG(ERROR) << __func__ << ": no services found for conn_id: "
-                << loghex(conn_id);
+      LOG(ERROR) << __func__
+                 << ": no services found for conn_id: " << loghex(conn_id);
       return;
     }
 
@@ -896,29 +941,39 @@ class PacsClientImpl : public PacsClient {
       LOG(ERROR) << __func__ << ": No PACS service found";
       if (iter != callbacks.end()) {
         PacsClientCallbacks *callback = iter->second;
-        callback->OnSearchComplete(0xFF, dev->address, dev->sink_pac_records,
-                                   dev->src_pac_records, dev->sink_locations,
-                                   dev->src_locations, dev->available_contexts,
+        callback->OnSearchComplete(DISCOVER_FAIL,
+                                   dev->address,
+                                   dev->consolidated_sink_pac_records,
+                                   dev->consolidated_src_pac_records,
+                                   dev->sink_locations,
+                                   dev->src_locations,
+                                   dev->available_contexts,
                                    dev->supported_contexts);
       }
       return;
     }
 
     for (const gatt::Characteristic& charac : service->characteristics) {
+      LOG(INFO) << __func__ << ": uuid: " << charac.uuid;
       if (charac.uuid == PACS_SINK_PAC_UUID) {
-        dev->sink_pac_handle = charac.value_handle;
+        LOG(INFO) << __func__ << ": sink pac uuid found. ";
+
+        SinkPacsData info;
+        info.sink_pac_handle = charac.value_handle;
+        info.sink_pac_ccc_handle = find_ccc_handle(conn_id, charac.value_handle);
+        dev->sink_info.push_back(info);
 
         GattOpsQueue::ReadCharacteristic(
                  client_id, conn_id, charac.value_handle,
                  PacsClientImpl::OnReadOnlyPropertiesReadStatic, nullptr);
 
-        dev->sink_pac_ccc_handle =
-            find_ccc_handle(conn_id, charac.value_handle);
-
-        RegisterForNotification(client_id, conn_id, dev,
-                                dev->sink_pac_ccc_handle);
+        if (info.sink_pac_ccc_handle) {
+          RegisterForNotification(client_id, conn_id, dev,
+                                  info.sink_pac_ccc_handle);
+        }
 
       } else if (charac.uuid == PACS_SINK_LOC_UUID) {
+        LOG(INFO) << __func__ << ": sink loc uuid found. ";
         dev->sink_loc_handle = charac.value_handle;
 
         GattOpsQueue::ReadCharacteristic(
@@ -928,23 +983,30 @@ class PacsClientImpl : public PacsClient {
         dev->sink_loc_ccc_handle =
             find_ccc_handle(conn_id, charac.value_handle);
 
-        RegisterForNotification(client_id, conn_id, dev,
-                                dev->sink_loc_ccc_handle);
+        if (dev->sink_loc_ccc_handle) {
+          RegisterForNotification(client_id, conn_id, dev,
+                                  dev->sink_loc_ccc_handle);
+        }
 
       } else if (charac.uuid == PACS_SRC_PAC_UUID) {
-         dev->src_pac_handle = charac.value_handle;
+        LOG(INFO) << __func__ << ": src pac uuid found. ";
+
+        SrcPacsData info;
+        info.src_pac_handle = charac.value_handle;
+        info.src_pac_ccc_handle = find_ccc_handle(conn_id, charac.value_handle);
+        dev->src_info.push_back(info);
 
         GattOpsQueue::ReadCharacteristic(
                  client_id, conn_id, charac.value_handle,
                  PacsClientImpl::OnReadOnlyPropertiesReadStatic, nullptr);
 
-         dev->src_pac_ccc_handle =
-             find_ccc_handle(conn_id, charac.value_handle);
-
-        RegisterForNotification(client_id, conn_id, dev,
-                                dev->src_pac_ccc_handle);
+        if (info.src_pac_ccc_handle) {
+          RegisterForNotification(client_id, conn_id, dev,
+                                            info.src_pac_ccc_handle);
+        }
 
       } else if (charac.uuid == PACS_SRC_LOC_UUID) {
+        LOG(INFO) << __func__ << ": src loc uuid found. ";
          dev->src_loc_handle = charac.value_handle;
 
         GattOpsQueue::ReadCharacteristic(
@@ -954,10 +1016,13 @@ class PacsClientImpl : public PacsClient {
          dev->src_loc_ccc_handle =
              find_ccc_handle(conn_id, charac.value_handle);
 
-        RegisterForNotification(client_id, conn_id, dev,
+        if (dev->src_loc_ccc_handle) {
+          RegisterForNotification(client_id, conn_id, dev,
                                 dev->src_loc_ccc_handle);
+        }
 
       } else if (charac.uuid == PACS_AVA_AUDIO_UUID) {
+        LOG(INFO) << __func__ << ": avaliable audio uuid found. ";
          dev->avail_contexts_handle = charac.value_handle;
 
         GattOpsQueue::ReadCharacteristic(
@@ -967,10 +1032,13 @@ class PacsClientImpl : public PacsClient {
          dev->avail_contexts_ccc_handle =
              find_ccc_handle(conn_id, charac.value_handle);
 
-        RegisterForNotification(client_id, conn_id, dev,
+        if (dev->avail_contexts_ccc_handle) {
+          RegisterForNotification(client_id, conn_id, dev,
                                 dev->avail_contexts_ccc_handle);
+        }
 
       } else if (charac.uuid == PACS_SUP_AUDIO_UUID) {
+        LOG(INFO) << __func__ << ": supported audio uuid found. ";
          dev->supp_contexts_handle = charac.value_handle;
 
         GattOpsQueue::ReadCharacteristic(
@@ -980,8 +1048,10 @@ class PacsClientImpl : public PacsClient {
          dev->supp_contexts_ccc_handle =
              find_ccc_handle(conn_id, charac.value_handle);
 
-         RegisterForNotification(client_id, conn_id, dev,
+         if (dev->supp_contexts_ccc_handle) {
+           RegisterForNotification(client_id, conn_id, dev,
                                 dev->supp_contexts_ccc_handle);
+        }
       } else {
          LOG(WARNING) << "Unknown characteristic found:" << charac.uuid;
       }
@@ -989,6 +1059,8 @@ class PacsClientImpl : public PacsClient {
 
     dev->notifications_enabled = true;
 
+    LOG(INFO) << __func__
+              << ": service_changed_rcvd: " << dev->service_changed_rcvd;
     if (dev->service_changed_rcvd) {
       dev->service_changed_rcvd = false;
     }
@@ -1052,17 +1124,60 @@ class PacsClientImpl : public PacsClient {
     }
   }
 
+  bool IsRecordReadable(uint16_t total_len, uint16_t processed_len,
+                        uint16_t req_len) {
+    if((total_len > processed_len) &&
+       ((total_len - processed_len) >= req_len)) {
+      return true;
+    } else {
+      return false;
+    }
+  }
+
+  bool IsLtvValid(uint8_t ltv_type, uint16_t ltv_len) {
+    bool valid = true;
+    for (auto it : ltv_info) {
+      if(ltv_type == it.first &&
+         ltv_len != it.second) {
+        valid = false;
+        break;
+      }
+    }
+    return valid;
+  }
+
   void ParsePacRecord (PacsDevice *dev, uint16_t handle, uint16_t total_len,
                        uint8_t *value, void* data) {
     std::vector<CodecConfig> pac_records;
     CodecIndex codec_type;
     uint8_t *p = value;
-    uint8_t num_pac_recs;
-    STREAM_TO_UINT8(num_pac_recs, p);
     codec_type_t codec_id;
+    bool stop_reading = false;
     bool new_lc3_codec = false;
     uint8_t codec_cap_len;
     std::vector<uint8_t> codec_caps;
+    uint8_t meta_data_len;
+    std::vector<uint8_t> meta_data;
+    uint16_t processed_len = 0;
+    uint8_t num_pac_recs;
+    uint16_t context_type = ucast::CONTENT_TYPE_UNSPECIFIED;
+
+    // Number_of_PAC_records is 1 byte
+    if (!total_len) {
+      LOG(ERROR) << __func__
+                 << ": zero len record, total_len: ";
+      return;
+    }
+
+    STREAM_TO_UINT8(num_pac_recs, p);
+    processed_len ++;
+
+    LOG(WARNING) << __func__ << ": num_pac_recs: " << loghex(num_pac_recs)
+                             << ", total_len: " << loghex(total_len);
+    if (!num_pac_recs) {
+      LOG(ERROR) << __func__ << ": No pac records found or Bad pacs record.";
+      return;
+    }
 
     char lc3_id[PROPERTY_VALUE_MAX] = "true";
     property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "true");
@@ -1072,167 +1187,306 @@ class PacsClientImpl : public PacsClient {
       new_lc3_codec = true;
     }
 
-    while(num_pac_recs--) {
+    while (!stop_reading && num_pac_recs--) {
       // read the complete record
+      // codec_id is of 5 bytes.
+      if (!IsRecordReadable(total_len, processed_len, sizeof(codec_id))) {
+        LOG(ERROR) << __func__ << ": Not valid codec id, Bad pacs record.";
+        break;
+      }
+
       STREAM_TO_ARRAY(&codec_id, p, static_cast<int> (sizeof(codec_id)));
+
+      processed_len += static_cast<int> (sizeof(codec_id));
+
       if ((!new_lc3_codec && codec_id[0] == OLD_CODEC_ID_LC3) ||
           (new_lc3_codec && codec_id[0] == CODEC_ID_LC3)) {
-        LOG(INFO) << __func__ << " LC3 codec ";
+        LOG(INFO) << __func__ << ": LC3 codec ";
         codec_type = CodecIndex::CODEC_INDEX_SOURCE_LC3;
+      } else {
+        // TODO to check for vendor codecs
+        break;
       }
+
+      // codec_cap_len is of 1 byte
+      if (!IsRecordReadable(total_len, processed_len, 1)) {
+        LOG(ERROR) << __func__ << ": Not valid codec id, Bad pacs record.";
+        break;
+      }
+
       STREAM_TO_UINT8(codec_cap_len, p);
-      LOG(WARNING) << __func__ << " codec_cap_len " << loghex(codec_cap_len);
-      if(codec_cap_len) {
-        codec_caps.resize(codec_cap_len);
-        STREAM_TO_ARRAY(codec_caps.data(), p, codec_cap_len);
-        uint8_t len = codec_cap_len;
-        uint8_t *pp = codec_caps.data();
+      processed_len ++;
 
-        // Now look for supported freq LTV entry
-        while(len) {
-          LOG(WARNING) << __func__ << " len " << loghex(len);
-          uint8_t ltv_len = *pp++;
-          len--;
-          LOG(WARNING) << __func__ << " ltv_len " << loghex(ltv_len);
-          if(ltv_len) {
-            // get type and value
-            if(*pp++ == LTV_TYPE_SUP_FREQS) {
-              uint16_t supp_freqs;
-              STREAM_TO_UINT16(supp_freqs, pp);
-              LOG(WARNING) << __func__ << ": supp_freqs: " << supp_freqs;
+      LOG(WARNING) << __func__
+                   << ": codec_cap_len: " << loghex(codec_cap_len)
+                   << ": processed_len: " <<  loghex(processed_len);
 
-              if(supp_freqs & SAMPLE_RATE_8K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_8000;
-                pac_records.push_back(codec_config);
-              }
-              if(supp_freqs & SAMPLE_RATE_16K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_16000;
-                pac_records.push_back(codec_config);
-              }
-              if(supp_freqs & SAMPLE_RATE_24K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_24000;
-                pac_records.push_back(codec_config);
-              }
-              if(supp_freqs & SAMPLE_RATE_32K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_32000;
-                pac_records.push_back(codec_config);
-              }
-              if(supp_freqs & SAMPLE_RATE_441K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_44100;
-                pac_records.push_back(codec_config);
-              }
-              if(supp_freqs & SAMPLE_RATE_48K) {
-                CodecConfig codec_config;
-                codec_config.codec_type = codec_type;
-                codec_config.sample_rate =
-                          CodecSampleRate::CODEC_SAMPLE_RATE_48000;
-                pac_records.push_back(codec_config);
-              }
-            } else {
-              uint8_t rem_len = ltv_len - 1;
-              while (rem_len--) { pp++; };
-            }
-          }
+      if (!codec_cap_len) {
+        LOG(ERROR) << __func__
+                   << ": Invalid codec cap len";
+        break;
+      }
 
-          if(len >= ltv_len) {
-            len -= ltv_len;
-          } else {
-            LOG(ERROR) << __func__ << "wrong len";
-            len = 0;
-          }
+      if (!IsRecordReadable(total_len, processed_len, codec_cap_len)) {
+        LOG(ERROR) << __func__ << ": not enough data, Bad pacs record.";
+        break;
+      }
+
+      codec_caps.resize(codec_cap_len);
+      STREAM_TO_ARRAY(codec_caps.data(), p, codec_cap_len);
+      uint8_t len = codec_cap_len;
+      uint8_t *pp = codec_caps.data();
+
+      // Now look for supported freq LTV entry
+      while (len) {
+        LOG(WARNING) << __func__ << ": len: " << loghex(len);
+
+        if (!IsRecordReadable(total_len, processed_len, 1)) {
+          LOG(ERROR) << __func__ << ": not enough data, Bad pacs record.";
+          break;
         }
-        // now check for other LTV values
-        len = codec_cap_len;
-        pp = codec_caps.data();
-        while(len) {
-          uint8_t ltv_len = *pp++;
-          len--;
-          LOG(WARNING) << __func__ << " ltv_len" << loghex(ltv_len);
-          if(ltv_len) {
-            // get type and value
-            uint8_t ltv_type = *pp++;
-            if(ltv_type == LTV_TYPE_SUP_FRAME_DUR) {
-              uint8_t supp_frames;
-              STREAM_TO_UINT8(supp_frames, pp);
-              LOG(WARNING) << "sink pac rec len" << loghex(pac_records.size());
-              for (auto it = pac_records.begin(); it != pac_records.end();
-                                                  ++it) {
-                UpdateCapSupFrameDurations(&(*it), supp_frames);
+        uint8_t ltv_len = *pp++;
+        len--;
+        processed_len++;
 
-              }
-            } else if (ltv_type == LTV_TYPE_CHNL_COUNTS) {
-              uint8_t chnl_allocation;
-              STREAM_TO_UINT8(chnl_allocation, pp);
-              for (auto it = pac_records.begin(); it != pac_records.end();
-                                                  ++it) {
-                it->channel_mode =
-                static_cast<CodecChannelMode> (chnl_allocation);
-              }
-            }  else if (ltv_type == LTV_TYPE_OCTS_PER_FRAME) {
-              uint32_t octs_per_frame;
-              STREAM_TO_UINT32(octs_per_frame, pp);
-              for (auto it = pac_records.begin();
-                                   it != pac_records.end(); ++it) {
-                UpdateCapSupOctsPerFrame(&(*it), octs_per_frame);
-              }
-            } else {
-              uint8_t rem_len = ltv_len - 1;
-              while (rem_len--) { pp++;};
+        LOG(WARNING) << __func__ << ": ltv_len: " << loghex(ltv_len);
+        if (!ltv_len ||
+            !IsRecordReadable(total_len, processed_len, ltv_len)) {
+          LOG(ERROR) << __func__ << ": Not valid ltv length";
+          stop_reading = true;
+          break;
+        }
+
+        processed_len += ltv_len;
+
+        // get type and value
+        uint8_t ltv_type = *pp++;
+        LOG(WARNING) << __func__ << ": ltv_type: " << loghex(ltv_type);
+        if(!IsLtvValid(ltv_type, ltv_len)) {
+          LOG(ERROR) << __func__ << ": No ltv type to length match";
+          stop_reading = true;
+          break;
+        }
+        if(ltv_type == LTV_TYPE_SUP_FREQS) {
+          uint16_t supp_freqs;
+          STREAM_TO_UINT16(supp_freqs, pp);
+          LOG(WARNING) << __func__ << ": supp_freqs: " << supp_freqs;
+
+          for (auto it : freq_map) {
+            if(supp_freqs & it.first) {
+              CodecConfig codec_config;
+              codec_config.codec_type = codec_type;
+              codec_config.sample_rate = it.second;
+              pac_records.push_back(codec_config);
             }
           }
-          if(len >= ltv_len) {
+        } else {
+          uint8_t rem_len = ltv_len - 1;
+          LOG(WARNING) << __func__ << ": rem_len: " << loghex(rem_len);
+          while (rem_len--) { pp++; };
+        }
+
+        if (len >= ltv_len) {
+          len -= ltv_len;
+        } else {
+          LOG(ERROR) << __func__ << "wrong len";
+          len = 0;
+        }
+      }
+
+      LOG(WARNING) << __func__ << ": stop_reading: " << stop_reading;
+      if (stop_reading) break;
+
+      // now check for other LTV values
+      len = codec_cap_len;
+      pp = codec_caps.data();
+      while (len) {
+        LOG(WARNING) << __func__
+                     << ": checking other LTV values,len: " << loghex(len);
+        uint8_t ltv_len = *pp++;
+        len--;
+        LOG(WARNING) << __func__ << ": ltv_len: " << loghex(ltv_len);
+
+        //get type and value
+        uint8_t ltv_type = *pp++;
+        LOG(WARNING) << __func__ << ": ltv_type: " << loghex(ltv_type);
+        if(ltv_type == LTV_TYPE_SUP_FRAME_DUR) {
+          uint8_t supp_frames;
+          STREAM_TO_UINT8(supp_frames, pp);
+          LOG(WARNING) << __func__
+                       << ": pac rec len: " << loghex(pac_records.size());
+          for (auto it = pac_records.begin(); it != pac_records.end();
+                                              ++it) {
+            UpdateCapSupFrameDurations(&(*it), supp_frames);
+          }
+        } else if (ltv_type == LTV_TYPE_CHNL_COUNTS) {
+          uint8_t chnl_allocation;
+          STREAM_TO_UINT8(chnl_allocation, pp);
+          for (auto it = pac_records.begin(); it != pac_records.end(); ++it) {
+            it->channel_mode =
+                       static_cast<CodecChannelMode> (chnl_allocation);
+          }
+        } else if (ltv_type == LTV_TYPE_OCTS_PER_FRAME) {
+          uint32_t octs_per_frame;
+          STREAM_TO_UINT32(octs_per_frame, pp);
+          for (auto it = pac_records.begin(); it != pac_records.end(); ++it) {
+            UpdateCapSupOctsPerFrame(&(*it), octs_per_frame);
+          }
+        } else if (ltv_type == LTV_TYPE_MAX_SUP_FRAMES_PER_SDU) {
+          uint32_t max_sup_frames_per_sdu;
+          STREAM_TO_UINT32(max_sup_frames_per_sdu, pp);
+          for (auto it = pac_records.begin(); it != pac_records.end(); ++it) {
+            UpdateCapMaxSupLc3Frames(&(*it), max_sup_frames_per_sdu);
+          }
+        } else {
+          uint8_t rem_len = ltv_len - 1;
+          LOG(WARNING) << __func__ << ": rem_len: " << loghex(rem_len);
+          while (rem_len--) { pp++;};
+        }
+
+        if(len >= ltv_len) {
+          len -= ltv_len;
+        } else {
+          LOG(ERROR) << __func__ << ": wrong len";
+          len = 0;
+        }
+      }
+
+      //Meta data length 1 byte
+      if (!IsRecordReadable(total_len, processed_len, 1)) {
+        LOG(ERROR) << __func__ << ": Not valid meta data len, Bad pacs record.";
+        break;
+      }
+
+      STREAM_TO_UINT8(meta_data_len, p);
+      processed_len ++;
+      LOG(WARNING) << __func__ << ": meta_data_len: " << loghex(meta_data_len)
+                               << ": processed_len: " << loghex(processed_len);
+
+      if (meta_data_len) {
+        if (!IsRecordReadable(total_len, processed_len, meta_data_len)) {
+          LOG(ERROR) << __func__ << ": not enough data, Bad pacs record.";
+          break;
+        }
+
+        meta_data.resize(meta_data_len);
+        STREAM_TO_ARRAY(meta_data.data(), p, meta_data_len);
+        uint8_t len = meta_data_len;
+        uint8_t *pp = meta_data.data();
+
+        while (len) {
+          LOG(WARNING) << __func__ << ": len: " << loghex(len);
+          uint8_t ltv_len = *pp++;
+          len--;
+          processed_len++;
+
+          LOG(WARNING) << __func__ << ": ltv_len: " << loghex(ltv_len);
+          if (!ltv_len ||
+              !IsRecordReadable(total_len, processed_len, ltv_len)) {
+            LOG(ERROR) << __func__ << ": Not valid ltv length";
+            stop_reading = true;
+            break;
+          }
+
+          processed_len += ltv_len;
+
+          // get type and value
+          uint8_t ltv_type = *pp++;
+
+          LOG(WARNING) << __func__ << ": ltv_type: " << loghex(ltv_type);
+
+          if (!IsLtvValid(ltv_type, ltv_len)) {
+            LOG(ERROR) << __func__ << ": No ltv type to length match";
+            stop_reading = true;
+            break;
+          }
+
+          if (ltv_type == LTV_TYPE_PREF_AUD_CONTEXT) {
+            uint16_t context_type;
+            STREAM_TO_UINT16(context_type, pp);
+            LOG(WARNING) << __func__
+                         << ": ltv_context_type: " << loghex(context_type);
+            if (context_type & ucast::CONTENT_TYPE_MEDIA) {
+              context_type = ucast::CONTENT_TYPE_MEDIA;
+            } else if (context_type & ucast::CONTENT_TYPE_CONVERSATIONAL) {
+              context_type = ucast::CONTENT_TYPE_CONVERSATIONAL;
+            }
+          } else {
+            uint8_t rem_len = ltv_len - 1;
+            LOG(WARNING) << __func__ << ": rem_len: " << loghex(rem_len);
+            while (rem_len--) { pp++;};
+          }
+
+          if (len >= ltv_len) {
             len -= ltv_len;
           } else {
-            LOG(ERROR) << __func__ << "wrong len";
+            LOG(ERROR) << __func__ << ": wrong len";
             len = 0;
           }
         }
       }
     }
 
-    if(dev->sink_pac_handle == handle) {
-      // clear entries if any
-      dev->sink_pac_records.clear();
-      dev->sink_pac_records = pac_records;
+    SinkPacsData* sinkinfo = FindSinkByHandle(dev, handle);
+    SrcPacsData* srcinfo = FindSrcByHandle(dev, handle);
+
+    if (sinkinfo != nullptr) {
+      sinkinfo->sink_pac_records = pac_records;
+      sinkinfo->read_sink_pac_record = true;
       // Now update all records to conf file
       while (!pac_records.empty()) {
         CodecConfig record = pac_records.back();
         pac_records.pop_back();
         btif_bap_add_record(dev->address, REC_TYPE_CAPABILITY,
-                            ucast::CONTENT_TYPE_UNSPECIFIED,
-                            CodecDirection::CODEC_DIR_SINK,
+                            context_type, CodecDirection::CODEC_DIR_SINK,
                             &record);
       }
-      dev->chars_read |= SINK_PAC;
 
-    } else if(dev->src_pac_handle == handle) {
-      // clear entries if any
-      dev->src_pac_records.clear();
-      dev->src_pac_records = pac_records;
-      while (!pac_records.empty())  {
+      bool all_sink_pacs_read = false;
+      for (auto it = dev->sink_info.begin();
+                             it != dev->sink_info.end(); it ++) {
+        if (it->read_sink_pac_record == true) {
+          all_sink_pacs_read = true;
+          continue;
+        } else {
+          all_sink_pacs_read = false;
+          break;
+        }
+      }
+
+      LOG(WARNING) << __func__
+                   << ": all_sink_pacs_read: " << all_sink_pacs_read;
+      if (all_sink_pacs_read)
+        dev->chars_read |= SINK_PAC;
+
+    } else if (srcinfo != nullptr) {
+      srcinfo->src_pac_records = pac_records;
+      srcinfo->read_src_pac_record = true;
+      // Now update all records to conf file
+      while (!pac_records.empty()) {
         CodecConfig record = pac_records.back();
         pac_records.pop_back();
         btif_bap_add_record(dev->address, REC_TYPE_CAPABILITY,
-                            ucast::CONTENT_TYPE_UNSPECIFIED,
-                            CodecDirection::CODEC_DIR_SRC,
+                            context_type, CodecDirection::CODEC_DIR_SRC,
                             &record);
       }
-      dev->chars_read |= SRC_PAC;
+
+      bool all_source_pacs_read = false;
+      for (auto it = dev->src_info.begin();
+                             it != dev->src_info.end(); it ++) {
+        if (it->read_src_pac_record == true) {
+          all_source_pacs_read = true;
+          continue;
+        } else {
+          all_source_pacs_read = false;
+          break;
+        }
+      }
+
+      LOG(WARNING) << __func__
+                   << ": all_source_pacs_read: " << all_source_pacs_read;
+      if (all_source_pacs_read)
+        dev->chars_read |= SRC_PAC;
     }
   }
 
@@ -1247,9 +1501,10 @@ class PacsClientImpl : public PacsClient {
 
     LOG(WARNING) << __func__ ;
 
-    // TODO to chech the status
-    if (dev->sink_pac_handle == handle ||
-        dev->src_pac_handle == handle) {
+    SinkPacsData* sinkinfo = FindSinkByHandle(dev, handle);
+    SrcPacsData* srcinfo = FindSrcByHandle(dev, handle);
+
+    if (sinkinfo != nullptr || srcinfo != nullptr) {
       ParsePacRecord(dev, handle, len, value, data);
 
     } else if (dev->sink_loc_handle == handle) {
@@ -1258,7 +1513,7 @@ class PacsClientImpl : public PacsClient {
       dev->chars_read |= SINK_LOC;
       btif_bap_add_audio_loc(dev->address, CodecDirection::CODEC_DIR_SINK,
                              dev->sink_locations);
-      LOG(WARNING) << __func__  << " sink loc " << loghex(dev->sink_locations);
+      LOG(WARNING) << __func__  << ": sink loc: " << loghex(dev->sink_locations);
 
     } else if(dev->src_loc_handle == handle) {
       uint8_t *p = value;
@@ -1266,7 +1521,7 @@ class PacsClientImpl : public PacsClient {
       dev->chars_read |= SRC_LOC;
       btif_bap_add_audio_loc(dev->address, CodecDirection::CODEC_DIR_SRC,
                              dev->src_locations);
-      LOG(WARNING) << __func__  << " src loc " << loghex(dev->src_locations);
+      LOG(WARNING) << __func__  << ": src loc: " << loghex(dev->src_locations);
 
     } else if(dev->avail_contexts_handle == handle) {
       uint8_t* p = value;
@@ -1280,18 +1535,27 @@ class PacsClientImpl : public PacsClient {
       btif_bap_add_supp_contexts(dev->address, dev->supported_contexts);
     }
 
-    LOG(WARNING) << __func__ << "chars_read " << loghex(dev->chars_read);
+    LOG(WARNING) << __func__ << ": chars_read: " << loghex(dev->chars_read);
+
     // check if all pacs characteristics are read
     // send out the callback as service discovery completed
-    if(dev->chars_read == ALL_CHARS_READ) {
-     // get the callback and update the upper layers
+    if (dev->chars_read == ALL_CHARS_READ) {
+
+      UpdateConsolidatedsinkPacRecords(dev);
+      UpdateConsolidatedsrcPacRecords(dev);
+
+      // get the callback and update the upper layers
       auto iter = callbacks.find(client_id);
       if (iter != callbacks.end()) {
         dev->discovery_completed = true;
         PacsClientCallbacks *callback = iter->second;
-        callback->OnSearchComplete(0, dev->address, dev->sink_pac_records,
-                                   dev->src_pac_records, dev->sink_locations,
-                                   dev->src_locations, dev->available_contexts,
+        callback->OnSearchComplete(DISCOVER_SUCCESS,
+                                   dev->address,
+                                   dev->consolidated_sink_pac_records,
+                                   dev->consolidated_src_pac_records,
+                                   dev->sink_locations,
+                                   dev->src_locations,
+                                   dev->available_contexts,
                                    dev->supported_contexts);
       }
     }
@@ -1367,8 +1631,51 @@ class PacsClientImpl : public PacsClient {
 
     return 0;
   }
-};
 
+  SinkPacsData *FindSinkByHandle(PacsDevice *dev, uint16_t handle) {
+    LOG(INFO) << __func__ << ": handle:" << loghex(handle);
+    auto iter = std::find_if(dev->sink_info.begin(),
+                             dev->sink_info.end(),
+                         [&handle](SinkPacsData data) {
+                           return (data.sink_pac_handle == handle);
+                         });
+
+    return (iter == dev->sink_info.end()) ? nullptr : &(*iter);
+  }
+
+  SrcPacsData *FindSrcByHandle(PacsDevice *dev, uint16_t handle) {
+    LOG(INFO) << __func__ << ": handle:" << loghex(handle);
+    auto iter = std::find_if(dev->src_info.begin(),
+                             dev->src_info.end(),
+                         [&handle](SrcPacsData data) {
+                           return (data.src_pac_handle == handle);
+                         });
+
+    return (iter == dev->src_info.end()) ? nullptr : &(*iter);
+  }
+
+  void UpdateConsolidatedsinkPacRecords(PacsDevice *dev) {
+    LOG(INFO) << __func__;
+    for (auto it = dev->sink_info.begin();
+                             it != dev->sink_info.end(); it ++) {
+      for (auto i = it->sink_pac_records.begin();
+                             i != it->sink_pac_records.end(); i ++) {
+        dev->consolidated_sink_pac_records.push_back(static_cast<CodecConfig>(*i));
+      }
+    }
+  }
+
+  void UpdateConsolidatedsrcPacRecords(PacsDevice *dev) {
+    LOG(INFO) << __func__;
+    for (auto it = dev->src_info.begin();
+                             it != dev->src_info.end(); it ++) {
+      for (auto i = it->src_pac_records.begin();
+                             i != it->src_pac_records.end(); i ++) {
+        dev->consolidated_src_pac_records.push_back(static_cast<CodecConfig>(*i));
+      }
+    }
+  }
+};
 
 void pacs_gattc_callback(tBTA_GATTC_EVT event, tBTA_GATTC* p_data) {
   VLOG(2) << __func__ << ": event = " << +event;

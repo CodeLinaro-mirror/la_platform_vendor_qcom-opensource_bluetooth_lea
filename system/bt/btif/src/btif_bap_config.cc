@@ -112,6 +112,7 @@ static alarm_t* config_timer;
 #define BAP_SUPP_FRM_DURATIONS_KEY     "SupFrameDurations"
 #define BAP_SUP_MIN_OCTS_PER_FRAME_KEY "SupMinOctsPerFrame"
 #define BAP_SUP_MAX_OCTS_PER_FRAME_KEY "SupMaxOctsPerFrame"
+#define BAP_MAX_SUP_CODEC_FRAMES_PER_SDU "SupMaxFramesPerSDU"
 
 #define BAP_CONF_FRAME_DUR_KEY         "ConfiguredFrameDur"
 #define BAP_CONF_OCTS_PER_FRAME_KEY    "ConfiguredOctsPerFrame"
@@ -486,6 +487,10 @@ static bool btif_bap_update_LC3_codec_info(char *section, CodecConfig *record,
     config_set_uint16(config, section, BAP_SUP_MAX_OCTS_PER_FRAME_KEY,
         static_cast<uint16_t> ((GetCapSupOctsPerFrame(record) &
                                 0xFFFF0000) >> 16));
+
+    // update max supp codec frames per sdu
+    config_set_uint16(config, section, BAP_MAX_SUP_CODEC_FRAMES_PER_SDU,
+        static_cast<uint16_t> (GetCapMaxSupLc3Frames(record)));
   } else {
 
     config_set_string(config, section, BAP_RECORD_TYPE_KEY,
@@ -665,6 +670,14 @@ bool btif_bap_get_records(const RawAddress& bd_addr,
                                            0x00);
           UpdateCapSupOctsPerFrame(&record, sup_min_octs | sup_max_octs << 16);
         }
+
+        // update max supp codec frames per sdu
+        if(config_has_key(config, (*it), BAP_MAX_SUP_CODEC_FRAMES_PER_SDU)) {
+          uint16_t max_sup_codec_frames_per_sdu = config_get_uint16(config, (*it),
+                                           BAP_MAX_SUP_CODEC_FRAMES_PER_SDU,
+                                           0x00);
+          UpdateCapMaxSupLc3Frames(&record, max_sup_codec_frames_per_sdu);
+        }
       } else {
 
         if(config_has_key(config, (*it), BAP_CONF_FRAME_DUR_KEY)) {
@@ -680,7 +693,6 @@ bool btif_bap_get_records(const RawAddress& bd_addr,
                                                 0x00);
           UpdateOctsPerFrame(&record, conf_octs_per_frame);
         }
-
 
         if(config_has_key(config, (*it), BAP_LC3_FRAMES_PER_SDU_KEY)) {
           uint16_t lc3_frms_per_sdu = config_get_uint16(config, (*it),

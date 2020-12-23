@@ -83,18 +83,23 @@ class PacsClientInterfaceImpl
                           address, available_contexts));
   }
 
-  void OnSearchComplete(int status, const RawAddress& address,
-                                std::vector<CodecConfig> sink_pac_records,
-                                std::vector<CodecConfig> src_pac_records,
-                                uint32_t sink_locations,
-                                uint32_t src_locations,
-                                uint32_t available_contexts,
-                                uint32_t supported_contexts) override {
+  void OnSearchComplete(int status,
+                        const RawAddress& address,
+                        std::vector<CodecConfig> sink_pac_records,
+                        std::vector<CodecConfig> src_pac_records,
+                        uint32_t sink_locations,
+                        uint32_t src_locations,
+                        uint32_t available_contexts,
+                        uint32_t supported_contexts) override {
     do_in_jni_thread(FROM_HERE, Bind(&PacsClientCallbacks::OnSearchComplete,
                                      Unretained(callbacks),
-                                     status, address, sink_pac_records,
-                                     src_pac_records, sink_locations,
-                                     src_locations, available_contexts,
+                                     status,
+                                     address,
+                                     sink_pac_records,
+                                     src_pac_records,
+                                     sink_locations,
+                                     src_locations,
+                                     available_contexts,
                                      supported_contexts));
   }
 

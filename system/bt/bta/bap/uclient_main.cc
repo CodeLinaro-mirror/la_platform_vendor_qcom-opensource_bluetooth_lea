@@ -131,17 +131,20 @@ class PacsClientCallbacksImpl : public PacsClientCallbacks {
     }
 
     void OnSearchComplete(int status, const RawAddress& address,
-                                  std::vector<CodecConfig> sink_pac_records,
-                                  std::vector<CodecConfig> src_pac_records,
-                                  uint32_t sink_locations,
-                                  uint32_t src_locations,
-                                  uint32_t available_contexts,
-                                  uint32_t supported_contexts) override {
+                          std::vector<CodecConfig> sink_pac_records,
+                          std::vector<CodecConfig> src_pac_records,
+                          uint32_t sink_locations,
+                          uint32_t src_locations,
+                          uint32_t available_contexts,
+                          uint32_t supported_contexts) override {
       do_in_bta_thread(FROM_HERE, Bind(&PacsClientCallbacks::OnSearchComplete,
                                        Unretained(UcastClient::Get()),
-                                       status, address, sink_pac_records,
-                                       src_pac_records, sink_locations,
-                                       src_locations, available_contexts,
+                                       status, address,
+                                       sink_pac_records,
+                                       src_pac_records,
+                                       sink_locations,
+                                       src_locations,
+                                       available_contexts,
                                        supported_contexts));
     }
 };
@@ -313,12 +316,12 @@ class UcastClientImpl : public UcastClient {
   }
 
   void OnSearchComplete(int status, const RawAddress& address,
-                                std::vector<CodecConfig> sink_pac_records,
-                                std::vector<CodecConfig> src_pac_records,
-                                uint32_t sink_locations,
-                                uint32_t src_locations,
-                                uint32_t available_contexts,
-                                uint32_t supported_contexts) override {
+                        std::vector<CodecConfig> sink_pac_records,
+                        std::vector<CodecConfig> src_pac_records,
+                        uint32_t sink_locations,
+                        uint32_t src_locations,
+                        uint32_t available_contexts,
+                        uint32_t supported_contexts) override {
     LOG(WARNING) << __func__ << ": address=" << address;
     UstreamManager *mgr = strm_mgrs.FindorAddByAddress(address,
                                     pacs_client, pacs_client_id,

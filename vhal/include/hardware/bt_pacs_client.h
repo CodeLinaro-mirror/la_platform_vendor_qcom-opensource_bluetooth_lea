@@ -142,13 +142,14 @@ class PacsClientCallbacks {
                                        uint32_t available_contexts) = 0;
 
   /** Callback for pacs discovery results */
-  virtual void OnSearchComplete(int status, const RawAddress& address,
-                          std::vector<CodecConfig> sink_pac_records,
-                          std::vector<CodecConfig> src_pac_records,
-                          uint32_t sink_locations,
-                          uint32_t src_locations,
-                          uint32_t available_contexts,
-                          uint32_t supported_contexts) = 0;
+  virtual void OnSearchComplete(int status,
+                 const RawAddress& address,
+                 std::vector<CodecConfig> sink_pac_records,
+                 std::vector<CodecConfig> src_pac_records,
+                 uint32_t sink_locations,
+                 uint32_t src_locations,
+                 uint32_t available_contexts,
+                 uint32_t supported_contexts) = 0;
 };
 
 class PacsClientInterface {

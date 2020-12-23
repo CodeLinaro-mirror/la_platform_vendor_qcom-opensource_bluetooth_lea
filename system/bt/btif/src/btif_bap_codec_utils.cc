@@ -42,7 +42,7 @@
 // Supported_Octets_Per_Codec_Frame ( first 4 bytes codec specific 2 )
 // Vendor_Specific Metadata ( first 4 bytes of codec specific 3)
 // ( LC3Q version of 4 bytes )
-// 	 
+
 // Configurations to be stored in CodecConfig structure :
 // Sampling_Frequency  ( codec config sampling rate )
 // Audio_Channel_Allocation ( codec config channel mode )
@@ -102,7 +102,6 @@ bool UpdateCapSupOctsPerFrame(CodecConfig *config,
   return true;
 }
 
-
 bool UpdateCapVendorMetaData(CodecConfig *config, uint32_t meta_data) {
 
   config->codec_specific_3 &= ~(0xFFFFFFFF << (CAP_VENDOR_METADATA_INDEX * 8));
@@ -116,8 +115,13 @@ uint8_t GetCapSupFrameDurations(CodecConfig *config) {
 }
 
 uint8_t GetCapMaxSupLc3Frames(CodecConfig *config) {
-  return (config->codec_specific_1 >>
-                (8*CAP_MAX_SUP_LC3_FRAMES_INDEX)) & 0xff;
+  if (((config->codec_specific_1 >>
+                (8*CAP_MAX_SUP_LC3_FRAMES_INDEX)) & 0xff) == 0x0) {
+    LOG(WARNING) << __func__ << "max supported LC3 frames is null";
+    return 0x01;
+  } else
+    return (config->codec_specific_1 >>
+               (8*CAP_MAX_SUP_LC3_FRAMES_INDEX)) & 0xff;
 }
 
 uint16_t GetCapPreferredContexts(CodecConfig *config) {
