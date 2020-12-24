@@ -114,6 +114,11 @@ using bluetooth::bap::ucast::StreamReconfig;
 using bluetooth::bap::cis::CISConfig;
 using bluetooth::bap::cis::CISConfig;
 using bluetooth::bap::pacs::CodecDirection;
+using bluetooth::bap::ucast::CONTENT_TYPE_MEDIA;
+using bluetooth::bap::ucast::CONTENT_TYPE_CONVERSATIONAL;
+using bluetooth::bap::ucast::CONTENT_TYPE_UNSPECIFIED;
+using bluetooth::bap::ucast::ASE_DIRECTION_SRC;
+using bluetooth::bap::ucast::ASE_DIRECTION_SINK;
 
 using base::Bind;
 using base::Unretained;
@@ -1281,6 +1286,7 @@ bt_status_t BtifCapInitiator::Init(
   }
   sUcastClientInterface = bluetooth::bap::ucast::btif_bap_uclient_get_interface();
 
+
   if (sUcastClientInterface == nullptr) {
     LOG_ERROR(LOG_TAG, "%s Failed to get BAP Interface", __PRETTY_FUNCTION__);
     return BT_STATUS_FAIL;
@@ -1322,8 +1328,9 @@ bool BtifCapStateMachine::StateIdle::ProcessEvent(uint32_t event, void* p_data) 
       break;
 
     case BTIF_CAP_DISCONNECT_REQ_EVT: {// may not be needed
-        StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                             .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+        StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                             .audio_context = CONTENT_TYPE_MEDIA,
+                             .direction = ASE_DIRECTION_SINK
                             };
         std::vector<StreamType> disconnect_streams;
         disconnect_streams.push_back(type_1);
@@ -1357,11 +1364,12 @@ bool BtifCapStateMachine::StateIdle::ProcessEvent(uint32_t event, void* p_data) 
         BTIF_TRACE_DEBUG("%s: codec config is set", __PRETTY_FUNCTION__);
       StreamConnect conn_info;
       CodecQosConfig conf;
-      conn_info.stream_type.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA; // media
+      conn_info.stream_type.type = CONTENT_TYPE_MEDIA; // media
+      conn_info.stream_type.audio_context = CONTENT_TYPE_MEDIA;
       conf = peer_.get_peer_codec_qos_config();
       print_codec_parameters(conf.codec_config);
       print_qos_parameters(conf.qos_config);
-      conn_info.stream_type.direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK;
+      conn_info.stream_type.direction = ASE_DIRECTION_SINK;
       conn_info.codec_qos_config_pair.push_back(conf);
       std::vector<StreamConnect> streams;
       streams.push_back(conn_info);
@@ -1446,7 +1454,7 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
         // do we need to update Disconnected when disconnecting evt is coming from BAP
         break;
       }
-      if (contextType == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA) {
+      if (contextType == CONTENT_TYPE_MEDIA) {
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateIdle);
       } else {
         /* remain in opening state due to other opening contexttype*/
@@ -1455,8 +1463,9 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
     break;
 
     case BTIF_CAP_DISCONNECT_REQ_EVT:{
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> disconnect_streams;
       disconnect_streams.push_back(type_1);
@@ -1501,7 +1510,7 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
       //CodecConfig record = p_bta_data->cap_reconfig.codec_config;
       //saving codec config as negotiated parameter as true
       //btif_pacs_add_record(peer_.PeerAddress(), true, CodecDirection::CODEC_DIR_SRC, &record);
-      
+
     } break;
 
     default:
@@ -1552,8 +1561,9 @@ void BtifCapStateMachine::StateOpened::OnEnter() {
   //Start the lock release timer here.
   //check if peer device is in started state
   if (btif_peer_device_is_streaming(peer_.SetId())) {
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> start_streams;
       start_streams.push_back(type_1);
@@ -1617,8 +1627,9 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
     case BTIF_CAP_START_STREAM_REQ_EVT: {
       //Can be either music or voice, prior to coming here,
       //this must have been evaluated for locking logic + grp logic
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> start_streams;
       start_streams.push_back(type_1);
@@ -1651,8 +1662,9 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
     } break;
 
     case BTIF_CAP_DISCONNECT_REQ_EVT:{
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> disconnect_streams;
       disconnect_streams.push_back(type_1);
@@ -1670,7 +1682,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
     case BTA_CAP_STOP_EVT: {
       int contextType = p_cap->cap_connect.streams_info.stream_type.type;
       btif_report_audio_state(peer_.PeerAddress(), BTCAP_AUDIO_STATE_STOPPED, CONTEXT_TYPE_MUSIC);
-      if (contextType == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA)
+      if (contextType == CONTENT_TYPE_MEDIA)
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateIdle);
 
     }
@@ -1687,7 +1699,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
       //CodecConfig record = p_bta_data->cap_reconfig.codec_config;
       //saving codec config as negotiated parameter as true
       //btif_pacs_add_record(peer_.PeerAddress(), true, CodecDirection::CODEC_DIR_SRC, &record);
-      
+
       break;
 
     case BTA_CAP_RECONFIG_EVT://TODO: need to check if update to app
@@ -1756,8 +1768,9 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
             if (peer_.CheckFlags(BtifCapPeer::kFlagPendingStart)) {
               LOG(INFO) << __PRETTY_FUNCTION__ << " : Peer " << peer_.PeerAddress()
                         << " : Reconfig done - calling BTA_AvStart()";
-              StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                                   .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+              StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                                   .audio_context = CONTENT_TYPE_MEDIA,
+                                   .direction = ASE_DIRECTION_SINK
                                   };
               std::vector<StreamType> start_streams;
               start_streams.push_back(type_1);
@@ -1783,7 +1796,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateClosing);
         break;
       }
-      if (context_type == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA) {
+      if (context_type == CONTENT_TYPE_MEDIA) {
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateIdle);
       } else {
         /* remain in opening state due to other opening contexttype*/
@@ -1796,6 +1809,9 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
         std::vector<StreamReconfig> reconf_streams;
         StreamReconfig reconf_info;
         reconf_info.stream_type.type = p_cap->cap_reconfig.streams_info.stream_type.type;
+        // TODO to change audio context based on use case ( media or gaming )
+        reconf_info.stream_type.audio_context =
+                         p_cap->cap_reconfig.streams_info.stream_type.type;
         reconf_info.reconf_type = p_cap->cap_reconfig.streams_info.reconf_type;
         reconf_info.stream_type.direction = p_cap->cap_reconfig.streams_info.stream_type.direction;
         reconf_info.codec_qos_config_pair = p_cap->cap_reconfig.streams_info.codec_qos_config_pair;
@@ -1964,8 +1980,9 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
                BtifCapEvent::EventName(event).c_str(),
                peer_.FlagsToString().c_str());
       peer_.SetFlags(BtifCapPeer::kFlagPendingLocalSuspend);
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> stop_streams;
       stop_streams.push_back(type_1);
@@ -1981,8 +1998,9 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
                BtifCapEvent::EventName(event).c_str(),
                peer_.FlagsToString().c_str(), contextType);
 
-      StreamType type_1 = {.type = bluetooth::bap::ucast::CONTENT_TYPE_MEDIA,
-                           .direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK
+      StreamType type_1 = {.type = CONTENT_TYPE_MEDIA,
+                           .audio_context = CONTENT_TYPE_MEDIA,
+                           .direction = ASE_DIRECTION_SINK
                           };
       std::vector<StreamType> disconnect_streams;
       disconnect_streams.push_back(type_1);
@@ -2001,7 +2019,7 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
                peer_.PeerAddress().ToString().c_str(),
                BtifCapEvent::EventName(event).c_str(),
                peer_.FlagsToString().c_str());
-      if (contextType == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA) {
+      if (contextType == CONTENT_TYPE_MEDIA) {
         BTIF_TRACE_DEBUG("%s: STOPPING event came from BAP, ignore", __func__);
       } else if (contextType == CONTEXT_TYPE_VOICE) {
         // TODO
@@ -2027,7 +2045,7 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateClosing);
         break;
       }
-      if (contextType == bluetooth::bap::ucast::CONTENT_TYPE_MEDIA)
+      if (contextType == CONTENT_TYPE_MEDIA)
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateIdle);
     }
     break;
@@ -2064,6 +2082,9 @@ bool BtifCapStateMachine::StateStarted::ProcessEvent(uint32_t event,
         std::vector<StreamReconfig> reconf_streams;
         StreamReconfig reconf_info;
         reconf_info.stream_type.type = p_cap->cap_reconfig.streams_info.stream_type.type;
+        // TODO to change audio context based on use case ( media or gaming )
+        reconf_info.stream_type.audio_context =
+                         p_cap->cap_reconfig.streams_info.stream_type.type;
         reconf_info.reconf_type = p_cap->cap_reconfig.streams_info.reconf_type;
         reconf_info.stream_type.direction = p_cap->cap_reconfig.streams_info.stream_type.direction;
         reconf_info.codec_qos_config_pair = p_cap->cap_reconfig.streams_info.codec_qos_config_pair;
@@ -2130,7 +2151,7 @@ bool BtifCapStateMachine::StateReconfiguring::ProcessEvent(uint32_t event,
             __PRETTY_FUNCTION__, peer_.PeerAddress().ToString().c_str(),
             BtifCapEvent::EventName(event).c_str(), peer_.FlagsToString().c_str(),
             status);
-        
+
         if (p_cap->state_info.stream_state == StreamState::RECONFIGURING) {
           BTIF_TRACE_DEBUG("%s: received reconfiguring state from BAP, ignore", __func__);
         }
@@ -2907,7 +2928,7 @@ static bt_status_t change_codec_config_cap_initiator(const RawAddress& peer_addr
   data.bd_addr = peer_address;
   data.streams_info.stream_type.type = 0x0004;
   data.streams_info.reconf_type = bluetooth::bap::ucast::StreamReconfigType::CODEC_CONFIG;
-  data.streams_info.stream_type.direction = bluetooth::bap::ucast::ASE_DIRECTION_SINK;
+  data.streams_info.stream_type.direction = ASE_DIRECTION_SINK;
   data.streams_info.codec_qos_config_pair.push_back(codec_qos_cfg);
   btif_transfer_context(btif_cap_handle_evt, BTIF_CAP_RECONFIG_REQ_EVT, (char*)&data,
                         sizeof(tBTIF_CAP_RECONFIG), NULL);
@@ -3312,9 +3333,9 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
                                                         static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
                                                         static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)}
                                          };
-      BTIF_TRACE_DEBUG("%s: framing: %d, transport latency: %d sdu_interval: %d", __func__, tmap_qos_config[j].framing, 
+      BTIF_TRACE_DEBUG("%s: framing: %d, transport latency: %d sdu_interval: %d", __func__, tmap_qos_config[j].framing,
                         tmap_qos_config[j].max_trans_lat, tmap_qos_config[j].sdu_int_micro_secs);
-      BTIF_TRACE_DEBUG("%s CIG: packing: %d, transport latency m to s: %d transport latency s to m: %d", __func__, codec_qos_config.qos_config.cig_config.packing, 
+      BTIF_TRACE_DEBUG("%s CIG: packing: %d, transport latency m to s: %d transport latency s to m: %d", __func__, codec_qos_config.qos_config.cig_config.packing,
                         codec_qos_config.qos_config.cig_config.max_tport_latency_m_to_s, codec_qos_config.qos_config.cig_config.max_tport_latency_s_to_m);
       BTIF_TRACE_DEBUG("%s: Filled CIG config ", __func__);
     }
@@ -3362,7 +3383,7 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
   }
 }
 
-/*static bool select_best_sample_rate(uint8_t samp_freq, 
+/*static bool select_best_sample_rate(uint8_t samp_freq,
                                     CodecConfig *result_config, uint16_t contextType) {
   BTIF_TRACE_DEBUG("%s:", __func__);
   if (contextType == CONTEXT_TYPE_MUSIC) {
@@ -3433,7 +3454,7 @@ void select_best_codec_config(const RawAddress& bd_addr, uint16_t context_type,
     std::vector<CodecConfig> pac_record;
     std::vector<CodecConfig> local_codec_config;
     if (btif_bap_get_records(bd_addr, REC_TYPE_CAPABILITY,
-                             bluetooth::bap::ucast::CONTENT_TYPE_MEDIA | bluetooth::bap::ucast::CONTENT_TYPE_UNSPECIFIED,
+                             CONTENT_TYPE_MEDIA | CONTENT_TYPE_UNSPECIFIED,
                              CodecDirection::CODEC_DIR_SINK, &pac_record)) {
       BTIF_TRACE_DEBUG("%s: PAC record found, select best codec config", __func__);
       uint8_t peer_samp_freq = 0;
@@ -3628,10 +3649,10 @@ uint16_t btif_cap_get_framelength() {
   uint16_t frame_duration;
   switch (GetFrameDuration(&current_config)) {
       case 0:
-        frame_duration = 7500; //7.5msec 
+        frame_duration = 7500; //7.5msec
         break;
       case 1:
-        frame_duration = 10000; //10msec 
+        frame_duration = 10000; //10msec
         break;
       default:
         frame_duration = 10000;

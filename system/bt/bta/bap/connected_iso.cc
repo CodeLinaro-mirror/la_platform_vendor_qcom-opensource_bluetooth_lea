@@ -218,7 +218,7 @@ struct CIS {
   uint8_t direction; // input or output or both
   CisInterfaceCallbacks *cis_callback;
   RawAddress peer_bda;
-  CISConfig *cis_config;
+  CISConfig cis_config;
   CisStateMachine cis_sm;
   CisState cis_state;
   std::list <DataPathNode> datapath_queue;
@@ -577,30 +577,25 @@ class CisInterfaceImpl : public CisInterface {
   IsoHciStatus CreateCig(RawAddress client_peer_bda, bool reconfig,
                          CIGConfig &cig_config,
                          std::vector<CISConfig> &cis_configs) override {
-    // check if CIG already exists
 
+    // check if CIG already exists
     CIG *cig = GetCig(cig_config.cig_id);
     if (cig != nullptr) {
-
-      // check if params are same for group requested
-      // and for the group alredy exists
-      // TODO else case retrun true
       auto it = cig->clients_list.find(client_peer_bda);
       if (it == cig->clients_list.end()) {
         cig->clients_list.insert(std::make_pair(client_peer_bda, 0x01));
-        if(cig->cig_state == CigState::CREATED && callbacks) {
-          callbacks->OnCigState(cig_config.cig_id, CigState::CREATED);
-        }
-        return ISO_HCI_SUCCESS;
       } else {
         if(!reconfig) {
           // increment the count
           it->second++;
-          if(cig->cig_state == CigState::CREATED && callbacks) {
-            callbacks->OnCigState(cig_config.cig_id, CigState::CREATED);
-          }
-          return ISO_HCI_SUCCESS;
         }
+      }
+      // check if params are same for group requested
+      // and for the group alredy exists
+      if(cig->cig_state == CigState::CREATED &&
+         IsCigParamsSame(cig_config, cis_configs) && callbacks) {
+        callbacks->OnCigState(cig_config.cig_id, CigState::CREATED);
+        return ISO_HCI_SUCCESS;
       }
     } else {
       // check if it reconfig
@@ -609,7 +604,7 @@ class CisInterfaceImpl : public CisInterface {
       }
     }
 
-    // check if the CIS vector lenght is same as Cis count passed
+    // check if the CIS vector length is same as cis count passed
     // in CIG confifuration
     if(cig_config.cis_count != cis_configs.size()) {
       return ISO_HCI_FAILED;
@@ -654,7 +649,7 @@ class CisInterfaceImpl : public CisInterface {
 
           CIS *cis = new CIS(cig_config.cig_id, cis_configs[i].cis_id,
                          direction, callbacks);
-          cis->cis_config = &cis_configs[i]; // TODO check if this works
+          cis->cis_config = cis_configs[i];
           cig->cis_list.insert(std::make_pair(cis_configs[i].cis_id, cis));
         }
 
@@ -673,7 +668,7 @@ class CisInterfaceImpl : public CisInterface {
         uint8_t i = 0;
         for (auto it = cig->cis_list.begin(); it != cig->cis_list.end();) {
           CIS *cis = it->second;
-          cis->cis_config = &cis_configs[i];
+          cis->cis_config = cis_configs[i];
           cis->cis_sm.TransitionTo(CisStateMachine::kStateIdle);
           it++; i++;
         }
@@ -1146,6 +1141,61 @@ class CisInterfaceImpl : public CisInterface {
       }
     }
     return is_cis_active;
+  }
+
+  bool IsCigParamsSame(CIGConfig &cig_config,
+                       std::vector<CISConfig> &cis_configs)  {
+    CIG *cig = GetCig(cig_config.cig_id);
+    bool is_params_same = true;
+    uint8_t i = 0;
+
+    if(cig == nullptr || (cis_configs.size() != cig->cig_config.cis_count)) {
+      LOG(WARNING) << __func__  << " count is different ";
+      return false;
+    }
+
+    if(cig->cig_config.cig_id != cig_config.cig_id ||
+       cig->cig_config.cis_count != cig_config.cis_count ||
+       cig->cig_config.packing !=  cig_config.packing ||
+       cig->cig_config.framing != cig_config.framing ||
+       cig->cig_config.max_tport_latency_m_to_s !=
+                          cig_config.max_tport_latency_m_to_s ||
+       cig->cig_config.max_tport_latency_s_to_m !=
+                            cig_config.max_tport_latency_s_to_m ||
+       cig->cig_config.sdu_interval_m_to_s[0] !=
+                         cig_config.sdu_interval_m_to_s[0] ||
+       cig->cig_config.sdu_interval_m_to_s[1] !=
+                         cig_config.sdu_interval_m_to_s[1] ||
+       cig->cig_config.sdu_interval_m_to_s[2] !=
+                         cig_config.sdu_interval_m_to_s[2] ||
+       cig->cig_config.sdu_interval_s_to_m[0] !=
+                         cig_config.sdu_interval_s_to_m[0] ||
+       cig->cig_config.sdu_interval_s_to_m[1] !=
+                         cig_config.sdu_interval_s_to_m[1] ||
+       cig->cig_config.sdu_interval_s_to_m[2] !=
+                         cig_config.sdu_interval_s_to_m[2]) {
+      LOG(WARNING) << __func__  << " cig params are different ";
+      return false;
+    }
+
+    for (auto it = cig->cis_list.begin(); it != cig->cis_list.end();) {
+      CIS *cis = it->second;
+      if(cis->cis_config.cis_id  ==  cis_configs[i].cis_id &&
+         cis->cis_config.max_sdu_m_to_s == cis_configs[i].max_sdu_m_to_s &&
+         cis->cis_config.max_sdu_s_to_m == cis_configs[i].max_sdu_s_to_m &&
+         cis->cis_config.phy_m_to_s == cis_configs[i].phy_m_to_s  &&
+         cis->cis_config.phy_s_to_m == cis_configs[i].phy_s_to_m  &&
+         cis->cis_config.rtn_m_to_s == cis_configs[i].rtn_m_to_s  &&
+         cis->cis_config.rtn_s_to_m == cis_configs[i].rtn_s_to_m) {
+        it++; i++;
+      } else {
+        is_params_same = false;
+        break;
+      }
+    }
+    LOG(WARNING) << __func__  << " is_params_same "
+                              << loghex(is_params_same);
+    return is_params_same;
   }
 
   bool IsCisExists(uint8_t cig_id, uint8_t cis_id)  {

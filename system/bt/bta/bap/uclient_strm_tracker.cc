@@ -57,7 +57,7 @@ constexpr uint8_t  LTV_LEN_SAMP_FREQ        = 0X02;
 constexpr uint8_t  LTV_TYPE_SAMP_FREQ       = 0X01;
 constexpr uint8_t  LTV_VAL_SAMP_FREQ_48K    = 0X06;
 constexpr uint8_t  LTV_VAL_SAMP_FREQ_8K     = 0X01;
-
+constexpr uint8_t  LTV_VAL_SAMP_FREQ_16K    = 0X02;
 
 constexpr  uint8_t  LTV_LEN_STRM_AUDIO_CONTEXTS  = 0x03;
 constexpr  uint8_t  LTV_TYPE_STRM_AUDIO_CONTEXTS = 0x02;
@@ -79,6 +79,15 @@ constexpr uint8_t  LTV_TYPE_OCTS_PER_FRAME  = 0X04;
 
 constexpr uint8_t  LC3_CODEC_ID          = 0x07;
 constexpr uint8_t  OLD_LC3_CODEC_ID      = 0x01;
+
+constexpr uint8_t  ASCS_CLIENT_ID        = 0x01;
+//constexpr uint8_t  LE_1M_PHY             = 0x01;
+constexpr uint8_t  LE_2M_PHY             = 0x02;
+
+//constexpr uint8_t  TGT_LOW_LATENCY       = 0x01;
+//constexpr uint8_t  TGT_BAL_LATENCY       = 0x02;
+constexpr uint8_t  TGT_HIGH_RELIABLE     = 0x03;
+
 // common functions used from Stream tracker state Handlers
 uint8_t StreamTracker::ChooseBestCodec(StreamType stream_type,
                               std::vector<CodecQosConfig> *codec_qos_configs,
@@ -348,7 +357,7 @@ bool StreamTracker::HandleInternalDisconnect(bool release) {
 
     // send consolidated release command to ASCS client
     if(ase_ops.size()) {
-      ascs_client->Release(0x01, strm_mgr_->GetAddress(), ase_ops);
+      ascs_client->Release(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
     }
   }
   // update the state to disconnecting
@@ -552,7 +561,7 @@ bool StreamTracker::HandleStop(void* p_data, int cur_state) {
 
   // send consolidated disable command to ASCS client
   if(ase_ops.size()) {
-    ascs_client->Disable(0x01, strm_mgr_->GetAddress(), ase_ops);
+    ascs_client->Disable(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
   }
 
   for (auto it = stop_streams->begin();
@@ -607,7 +616,7 @@ bool StreamTracker::HandleDisconnect(void* p_data, int cur_state) {
 
   // send consolidated release command to ASCS client
   if(ase_ops.size()) {
-    ascs_client->Release(0x01, strm_mgr_->GetAddress(), ase_ops);
+    ascs_client->Release(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
   }
 
   TransitionTo(StreamTracker::kStateDisconnecting);
@@ -674,14 +683,14 @@ void StreamTracker::HandleCigStateEvent(uint32_t event, void *p_data,
     if(stream->direction & cis::DIR_TO_AIR) {
 
       AseQosConfigOp qos_config_op = {
-       .ase_id = (*i)->ase_id,  // TODO hard coded for now
+       .ase_id = (*i)->ase_id,
        .cig_id = qos_config->ascs_config.cig_id,
        .cis_id = qos_config->ascs_config.cis_id,
        .sdu_interval = { qos_config->cig_config.sdu_interval_m_to_s[0],
                          qos_config->cig_config.sdu_interval_m_to_s[1],
                          qos_config->cig_config.sdu_interval_m_to_s[2] },
        .framing = qos_config->cig_config.framing,
-       .phy = 0x01,
+       .phy = LE_2M_PHY,
        .max_sdu_size = qos_config->cis_configs[(*i)->cis_id].max_sdu_m_to_s,
        .retrans_number = qos_config->cis_configs[(*i)->cis_id].rtn_m_to_s,
        .trans_latency = qos_config->cig_config.max_tport_latency_m_to_s,
@@ -693,14 +702,14 @@ void StreamTracker::HandleCigStateEvent(uint32_t event, void *p_data,
 
     } else if(stream->direction & cis::DIR_FROM_AIR) {
       AseQosConfigOp qos_config_op = {
-       .ase_id = (*i)->ase_id,  // TODO hard coded for now
+       .ase_id = (*i)->ase_id,
        .cig_id = qos_config->ascs_config.cig_id,
        .cis_id = qos_config->ascs_config.cis_id,
        .sdu_interval = { qos_config->cig_config.sdu_interval_s_to_m[0],
                          qos_config->cig_config.sdu_interval_s_to_m[1],
                          qos_config->cig_config.sdu_interval_s_to_m[2] },
        .framing = qos_config->cig_config.framing,
-       .phy = 0x01,
+       .phy = LE_2M_PHY,
        .max_sdu_size = qos_config->cis_configs[(*i)->cis_id].max_sdu_s_to_m,
        .retrans_number = qos_config->cis_configs[(*i)->cis_id].rtn_s_to_m,
        .trans_latency = qos_config->cig_config.max_tport_latency_s_to_m,
@@ -712,7 +721,7 @@ void StreamTracker::HandleCigStateEvent(uint32_t event, void *p_data,
     }
   }
   if(ase_ops.size()) {
-    ascs_client->QosConfig(0x01, strm_mgr_->GetAddress(), ase_ops);
+    ascs_client->QosConfig(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
   }
 
   for (auto i = all_trackers->begin(); i != all_trackers->end();i++) {
@@ -739,6 +748,14 @@ bool StreamTracker::PrepareCodecConfigPayload(
     uint8_t len = LTV_LEN_SAMP_FREQ;
     uint8_t type = LTV_TYPE_SAMP_FREQ;
     uint8_t rate = LTV_VAL_SAMP_FREQ_8K;
+    codec_params.insert(codec_params.end(), &len, &len + 1);
+    codec_params.insert(codec_params.end(), &type, &type + 1);
+    codec_params.insert(codec_params.end(), &rate, &rate + 1);
+  } else if(stream->codec_config.sample_rate ==
+                 CodecSampleRate::CODEC_SAMPLE_RATE_16000) {
+    uint8_t len = LTV_LEN_SAMP_FREQ;
+    uint8_t type = LTV_TYPE_SAMP_FREQ;
+    uint8_t rate = LTV_VAL_SAMP_FREQ_16K;
     codec_params.insert(codec_params.end(), &len, &len + 1);
     codec_params.insert(codec_params.end(), &type, &type + 1);
     codec_params.insert(codec_params.end(), &rate, &rate + 1);
@@ -783,12 +800,11 @@ bool StreamTracker::PrepareCodecConfigPayload(
     AseCodecConfigOp codec_config_op = {
                           .ase_id = stream->ase_id,
                           .direction = stream->direction,
-                          .tgt_latency =  0x03, //TODO
-                          .tgt_phy = 0x02, // TODO
+                          .tgt_latency =  TGT_HIGH_RELIABLE,
+                          .tgt_phy = LE_2M_PHY,
                           .codec_id = {OLD_LC3_CODEC_ID, 0, 0, 0, 0},
                           .codec_params_len =
                               static_cast <uint8_t> (codec_params.size()),
-                                          //len   type  value
                           .codec_params = codec_params
       };
       ase_ops->push_back(codec_config_op);
@@ -797,12 +813,11 @@ bool StreamTracker::PrepareCodecConfigPayload(
     AseCodecConfigOp codec_config_op = {
                           .ase_id = stream->ase_id,
                           .direction = stream->direction,
-                          .tgt_latency =  0x03, //TODO
-                          .tgt_phy = 0x02, // TODO
+                          .tgt_latency =  TGT_HIGH_RELIABLE,
+                          .tgt_phy = LE_2M_PHY,
                           .codec_id = {LC3_CODEC_ID, 0, 0, 0, 0},
                           .codec_params_len =
                               static_cast <uint8_t> (codec_params.size()),
-                                          //len   type  value
                           .codec_params = codec_params
     };
     ase_ops->push_back(codec_config_op);
@@ -977,7 +992,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
 
       // send consolidated release command to ASCS client
       if(ase_ops.size()) {
-        ascs_client->Release(0x01, strm_mgr_->GetAddress(), ase_ops);
+        ascs_client->Release(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
       }
 
       tracker_.TransitionTo(StreamTracker::kStateDisconnecting);
@@ -1025,11 +1040,11 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       for (auto it = conn_streams->begin(); it != conn_streams->end(); it++) {
         StreamType stream = it->stream_type;
         if(stream.direction == ASE_DIRECTION_SINK) {
-          if(stream.type & pacs_discovery_.supported_contexts) {
+          if(stream.audio_context & pacs_discovery_.supported_contexts) {
             context_supported = true;
           }
         } else if(stream.direction == ASE_DIRECTION_SRC) {
-          if((static_cast<uint64_t>(stream.type) << 0x16) &
+          if((static_cast<uint64_t>(stream.audio_context) << 16) &
                pacs_discovery_.supported_contexts) {
             context_supported = true;
           }
@@ -1084,10 +1099,10 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       if(ascs_state == GattState::CONNECTED) {
         LOG(WARNING) << __func__  << " going for ASCS discovery" ;
         // now send the ASCS discovery
-        ascs_client->StartDiscovery(0x01, strm_mgr_->GetAddress());
+        ascs_client->StartDiscovery(ASCS_CLIENT_ID, strm_mgr_->GetAddress());
       } else if(ascs_state == GattState::DISCONNECTED) {
         LOG(WARNING) << __func__  << " going for ASCS conneciton" ;
-        ascs_client->Connect(0x01, strm_mgr_->GetAddress(), false);
+        ascs_client->Connect(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), false);
       }
 
       for (uint8_t i = 0; i < num_conn_streams ; i++) {
@@ -1109,7 +1124,7 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
       if(ascs_state->state == GattState::CONNECTED) {
         LOG(WARNING) << __func__ << " ASCS connected";
         // now send the ASCS discovery
-        ascs_client->StartDiscovery(0x01, strm_mgr_->GetAddress());
+        ascs_client->StartDiscovery(ASCS_CLIENT_ID, strm_mgr_->GetAddress());
       } else if(ascs_state->state == GattState::DISCONNECTED) {
         LOG(WARNING) << __func__ << " ASCS Disconnected";
         tracker_.HandleInternalDisconnect(false);
@@ -1192,7 +1207,8 @@ bool StreamTracker::StateConnecting::ProcessEvent(uint32_t event, void* p_data) 
         }
 
         if(!ase_ops.empty()) {
-          ascs_client->CodecConfig(0x01, strm_mgr_->GetAddress(), ase_ops);
+          ascs_client->CodecConfig(ASCS_CLIENT_ID,
+                       strm_mgr_->GetAddress(), ase_ops);
         } else {
           tracker_.HandleInternalDisconnect(false);
           break;
@@ -1385,6 +1401,9 @@ bool StreamTracker::StateConnected::ProcessEvent(uint32_t event, void* p_data) {
             stream->req_qos_config = entry.qos_config;
             stream->qos_config = entry.qos_config;
             context->req_qos_config = entry.qos_config;
+            stream->cig_id = context->cig_id = qos_config.ascs_config.cig_id;
+            stream->cis_id = context->cis_id = qos_config.ascs_config.cis_id;
+
             tracker_.ChooseBestQos(&stream->req_qos_config,
                                &stream->pref_qos_params,
                                &stream->qos_config,
@@ -1491,12 +1510,19 @@ bool StreamTracker::StateStarting::CheckAndUpdateStreamingState() {
     UcastAudioStream *stream = audio_strms->FindByAseId((*i)->ase_id);
     if(stream && (stream->cis_pending_cmd != CisPendingCmd::NONE ||
                   stream->ase_pending_cmd != AscsPendingCmd::NONE)) {
+      LOG(WARNING) << __func__  << " cis_pending_cmd "
+                   << loghex(static_cast <uint8_t>(stream->cis_pending_cmd));
+      LOG(WARNING) << __func__  << " ase_pending_cmd "
+                   << loghex(static_cast <uint8_t>(stream->ase_pending_cmd));
       pending_cmds = true;
       break;
     }
   }
 
-  if(pending_cmds) return false;
+  if(pending_cmds) {
+    LOG(WARNING) << __func__  << " Pending commands left";
+    return false;
+  }
 
   for (auto i = all_trackers->begin(); i != all_trackers->end();i++) {
     UcastAudioStream *stream = audio_strms->FindByAseId((*i)->ase_id);
@@ -1540,6 +1566,7 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
       AscsClient *ascs_client = strm_mgr_->GetAscsClient();
       StreamContexts *contexts = strm_mgr_->GetStreamContexts();
       UcastAudioStreams *audio_strms = strm_mgr_->GetAudioStreams();
+      bool ignore_event = false;
 
       std::vector<AseEnableOp> ase_ops;
       std::vector<StreamType> *start_streams = tracker_.GetStreams();
@@ -1548,11 +1575,11 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
       for(auto it = start_streams->begin(); it != start_streams->end();) {
         bool context_supported = false;
         if(it->direction == ASE_DIRECTION_SINK) {
-          if(it->type & pacs_contexts->available_contexts) {
+          if(it->audio_context & pacs_contexts->available_contexts) {
             context_supported = true;
           }
         } else if(it->direction == ASE_DIRECTION_SRC) {
-          if((static_cast<uint64_t>(it->type) << 0x16) &
+          if((static_cast<uint64_t>(it->audio_context) << 16) &
                pacs_contexts->available_contexts) {
             context_supported = true;
           }
@@ -1571,12 +1598,24 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
         break;
       }
 
+      for (auto it = start_streams->begin(); it != start_streams->end(); it++) {
+        StreamContext *context = contexts->FindOrAddByType(*it);
+        UcastAudioStream *stream = audio_strms->FindByAseId(context->ase_id);
+        if (stream != nullptr && stream->overall_state ==
+                               StreamTracker::kStateStarting) {
+          ignore_event = true;
+          break;
+        }
+      }
+
+      if(ignore_event) break;
+
       for(auto it = start_streams->begin(); it != start_streams->end(); it++) {
         StreamContext *context = contexts->FindOrAddByType(*it);
         std::vector<uint8_t> meta_data;
         uint8_t len = LTV_LEN_STRM_AUDIO_CONTEXTS;
         uint8_t type = LTV_TYPE_STRM_AUDIO_CONTEXTS;
-        uint16_t value = (*it).type;
+        uint16_t value = (*it).audio_context;
         meta_data.insert(meta_data.end(), &len, &len + 1);
         meta_data.insert(meta_data.end(), &type, &type + 1);
         meta_data.insert(meta_data.end(), ((uint8_t *)&value),
@@ -1593,7 +1632,9 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
       }
 
       // send consolidated enable command to ASCS client
-      ascs_client->Enable(0x01, strm_mgr_->GetAddress(), ase_ops);
+      if(ase_ops.size()) {
+        ascs_client->Enable(ASCS_CLIENT_ID, strm_mgr_->GetAddress(), ase_ops);
+      }
 
       for (auto it = start_streams->begin(); it != start_streams->end(); it++) {
         StreamContext *context = contexts->FindOrAddByType(*it);
@@ -1701,24 +1742,38 @@ bool StreamTracker::StateStarting::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          AscsClient *ascs_client = strm_mgr_->GetAscsClient();
-          AseStartReadyOp start_ready_op = {
-                                            .ase_id = stream->ase_id
-                                           };
-          std::vector<AseStartReadyOp> ase_ops;
-          ase_ops.push_back(start_ready_op);
-          ascs_client->StartReady(0x01, strm_mgr_->GetAddress(), ase_ops);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
-          stream->ase_pending_cmd = AscsPendingCmd::START_READY_ISSUED;
+
+          LOG(WARNING) << __func__  << " stream " << stream;
+          LOG(WARNING) << __func__  << " DIR_FROM_AIR "
+                       << loghex(static_cast <uint8_t> (cis::DIR_FROM_AIR));
+          LOG(WARNING) << __func__  << " stream dir "
+                       << loghex(static_cast <uint8_t> (stream->direction));
+          LOG(WARNING) << __func__  << " stream ase id "
+                       << loghex(static_cast <uint8_t> (stream->ase_id));
+
+          if(stream && int_strm_trackers_.FindByAseId(stream->ase_id)) {
+            AscsClient *ascs_client = strm_mgr_->GetAscsClient();
+            AseStartReadyOp start_ready_op = {
+                                              .ase_id = stream->ase_id
+                                             };
+            std::vector<AseStartReadyOp> ase_ops;
+            ase_ops.push_back(start_ready_op);
+            ascs_client->StartReady(ASCS_CLIENT_ID,
+                         strm_mgr_->GetAddress(), ase_ops);
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+            stream->ase_pending_cmd = AscsPendingCmd::START_READY_ISSUED;
+          }
         }
 
         if(data->direction & cis::DIR_TO_AIR) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_TO_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
+          if(stream) {
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+          }
         }
 
         CheckAndUpdateStreamingState();
@@ -1935,7 +1990,8 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
           };
           std::vector<AseStopReadyOp> ase_ops;
           ase_ops.push_back(stop_ready_op);
-          ascs_client->StopReady(0x01, strm_mgr_->GetAddress(), ase_ops);
+          ascs_client->StopReady(ASCS_CLIENT_ID,
+                       strm_mgr_->GetAddress(), ase_ops);
           stream->ase_pending_cmd = AscsPendingCmd::STOP_READY_ISSUED;
         } else {
           stream->ase_pending_cmd = AscsPendingCmd::NONE;
@@ -1973,9 +2029,13 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
-          TerminateCis(stream);
+          if(stream) {
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+            if(int_strm_trackers_.FindByAseId(stream->ase_id)) {
+              TerminateCis(stream);
+            }
+          }
           CheckAndUpdateStoppedState();
         }
 
@@ -1984,9 +2044,13 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_TO_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
-          TerminateCis(stream);
+          if(stream) {
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+            if(int_strm_trackers_.FindByAseId(stream->ase_id)) {
+              TerminateCis(stream);
+            }
+          }
           CheckAndUpdateStoppedState();
         }
 
@@ -1996,15 +2060,19 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
+          if(stream) {
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+          }
         }
         if(data->direction & cis::DIR_TO_AIR) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_TO_AIR);
-          stream->cis_state = data->state;
-          stream->cis_pending_cmd = CisPendingCmd::NONE;
+          if(stream) {
+            stream->cis_state = data->state;
+            stream->cis_pending_cmd = CisPendingCmd::NONE;
+          }
         }
         CheckAndUpdateStoppedState();
       } else {  // transient states
@@ -2013,13 +2081,13 @@ bool StreamTracker::StateStopping::ProcessEvent(uint32_t event, void* p_data) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_FROM_AIR);
-          stream->cis_state = data->state;
+          if(stream) stream->cis_state = data->state;
         }
         if(data->direction & cis::DIR_TO_AIR) {
           UcastAudioStream *stream = audio_strms->FindByCisIdAndDir
                                      (data->cig_id, data->cis_id,
                                       cis::DIR_TO_AIR);
-          stream->cis_state = data->state;
+          if(stream) stream->cis_state = data->state;
         }
       }
     } break;
@@ -2062,7 +2130,7 @@ bool StreamTracker::StateDisconnecting::TerminateGattConnection() {
     if(ascs_state == GattState::CONNECTED) {
       if(gatt_pending_data->ascs_pending_cmd == GattPendingCmd::NONE) {
         LOG(WARNING) << __func__  << " ASCS disconnect ";
-        ascs_client->Disconnect(0x01, strm_mgr_->GetAddress());
+        ascs_client->Disconnect(ASCS_CLIENT_ID, strm_mgr_->GetAddress());
         gatt_pending_data->ascs_pending_cmd = GattPendingCmd::GATT_DISC_PENDING;
         disc_issued = true;
       }
@@ -2376,7 +2444,8 @@ bool StreamTracker::StateDisconnecting::ProcessEvent(uint32_t event,
           };
           ase_ops.push_back(release_op);
           stream->ase_pending_cmd = AscsPendingCmd::RELEASE_ISSUED;
-          ascs_client->Release(0x01, strm_mgr_->GetAddress(), ase_ops);
+          ascs_client->Release(ASCS_CLIENT_ID,
+                       strm_mgr_->GetAddress(), ase_ops);
           break; // break the switch case
         } else {
           stream->ase_pending_cmd = AscsPendingCmd::NONE;
@@ -2535,10 +2604,11 @@ void StreamTracker::StateReconfiguring::OnEnter() {
     std::vector<CodecQosConfig> codec_qos_config = it->codec_qos_config_pair;
 
     int_strm_trackers_.FindOrAddBytrackerType(it->stream_type,
-                              context->ase_id, context->cig_id,
-                              context->cis_id,
-                              codec_qos_config[0].codec_config,
-                              codec_qos_config[0].qos_config);
+                           context->ase_id,
+                           codec_qos_config[0].qos_config.ascs_config.cig_id,
+                           codec_qos_config[0].qos_config.ascs_config.cis_id,
+                           codec_qos_config[0].codec_config,
+                           codec_qos_config[0].qos_config);
     it++;
   }
   callbacks->OnStreamState(strm_mgr_->GetAddress(), strms);
@@ -2576,17 +2646,18 @@ bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_dat
       }
 
       tracker_.UpdatePacsDiscovery(pacs_discovery_);
+
       // check if supported audio contexts has required contexts
       for (auto it = reconf_streams->begin();
                            it != reconf_streams->end();) {
         bool context_supported = false;
         StreamType stream = it->stream_type;
         if(stream.direction == ASE_DIRECTION_SINK) {
-          if(stream.type & pacs_discovery_.supported_contexts) {
+          if(stream.audio_context & pacs_discovery_.supported_contexts) {
             context_supported = true;
           }
         } else if(stream.direction == ASE_DIRECTION_SRC) {
-          if((static_cast<uint64_t>(stream.type) << 0x16) &
+          if((static_cast<uint64_t>(stream.audio_context) << 16) &
                pacs_discovery_.supported_contexts) {
             context_supported = true;
           }
@@ -2626,6 +2697,8 @@ bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_dat
           QosConfig qos_config = entry.qos_config;
           context->codec_config = codec_config;
           context->req_qos_config = qos_config;
+          stream->cig_id = context->cig_id = qos_config.ascs_config.cig_id;
+          stream->cis_id = context->cis_id = qos_config.ascs_config.cis_id;
           stream->codec_config = codec_config;
           stream->req_qos_config = qos_config;
           stream->qos_config = qos_config;
@@ -2647,7 +2720,8 @@ bool StreamTracker::StateReconfiguring::ProcessEvent(uint32_t event, void* p_dat
         }
 
         if(!ase_ops.empty()) {
-          ascs_client->CodecConfig(0x01, strm_mgr_->GetAddress(), ase_ops);
+          ascs_client->CodecConfig(ASCS_CLIENT_ID,
+                       strm_mgr_->GetAddress(), ase_ops);
         }
 
         // update the states to connecting or other internal states

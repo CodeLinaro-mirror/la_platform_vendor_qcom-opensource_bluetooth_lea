@@ -110,6 +110,7 @@ struct CodecQosConfig {
 
 struct StreamType {
   uint16_t type;
+  uint16_t audio_context;
   uint8_t  direction;
 };
 
