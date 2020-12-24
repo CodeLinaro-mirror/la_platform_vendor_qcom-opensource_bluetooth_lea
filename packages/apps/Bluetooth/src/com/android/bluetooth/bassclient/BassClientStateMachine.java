@@ -80,8 +80,8 @@ import android.bluetooth.BleBroadcastAudioScanAssistCallback;
 //CSIP related imports
 ///*_CSIP
 import com.android.bluetooth.csipclient.CsipService;
-import android.bluetooth.BluetoothCsipCallbacks;
-import android.bluetooth.CoordinatedSet;
+import android.bluetooth.BluetoothGroupCallback;
+import android.bluetooth.DeviceGroup;
 //_CSIP*/
 
 ///*_VCP

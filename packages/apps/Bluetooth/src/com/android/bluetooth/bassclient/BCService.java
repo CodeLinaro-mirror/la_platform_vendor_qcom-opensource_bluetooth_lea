@@ -66,8 +66,8 @@ import com.android.bluetooth.btservice.AdapterService;
 //*_CSIP
 //CSIP related imports
 import com.android.bluetooth.csipclient.CsipService;
-import android.bluetooth.BluetoothCsipCallbacks;
-import android.bluetooth.CoordinatedSet;
+import android.bluetooth.BluetoothGroupCallback;
+import android.bluetooth.DeviceGroup;
 //_CSIP*/
 
 import java.nio.ByteBuffer;
@@ -281,8 +281,8 @@ public class BCService extends ProfileService {
      }
 
      //*_CSIP
-     private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
-          public void onCsipAppRegistered(int status, int appId) {
+     private BluetoothGroupCallback mBluetoothGroupCallback = new BluetoothGroupCallback() {
+          public void onGroupClientAppRegistered(int status, int appId) {
               log("onCsipAppRegistered:" + status + "appId: " + appId);
               if (status == 0) {
                   mCsipAppId = appId;
@@ -302,10 +302,10 @@ public class BCService extends ProfileService {
                   }
           }
 
-          public void onNewSetFound (int setId,  BluetoothDevice device, UUID uuid) {     }
-          public void onSetDiscoveryStatusChanged (int setId, int status, int reason) {    }
-          public void onSetMemberFound (int setId, BluetoothDevice device) {    }
-          public void onLockStatusChanged (int setId, int value, int status, List<BluetoothDevice> devices) {
+          public void onNewGroupFound (int setId,  BluetoothDevice device, UUID uuid) {     }
+          public void onGroupDiscoveryStatusChanged (int setId, int status, int reason) {    }
+          public void onGroupDeviceFound (int setId, BluetoothDevice device) {    }
+          public void onExclusiveAccessChanged (int setId, int value, int status, List<BluetoothDevice> devices) {
               log("onLockStatusChanged: setId" + setId + devices + "status:" + status);
               BassCsetManager setMgr = null;
               setMgr = getOrCreateCSetManager(setId, null);
@@ -318,8 +318,8 @@ public class BCService extends ProfileService {
               m.arg1 = value;
               setMgr.sendMessage(m);
           }
-          public void onLockStatusFetched (int setId, int lockStatus) {    }
-          public void onLockAvailable (int setId, BluetoothDevice device) {    }
+          public void onExclusiveAccessStatusFetched (int setId, int lockStatus) {    }
+          public void onExclusiveAccessAvailable (int setId, BluetoothDevice device) {    }
      };
      //_CSIP*/
 
@@ -350,7 +350,7 @@ public class BCService extends ProfileService {
          //CSET initialization
          mSetCoordinator = CsipService.getCsipService();
          if (mSetCoordinator != null) {
-             mSetCoordinator.registerCsipModule(mBluetoothCsipCallbacks);
+             mSetCoordinator.registerCsipModule(mBluetoothGroupCallback);
          }
          //_CSIP*/
          /*_PACS
