@@ -61,7 +61,7 @@ const char* vcp_controller_gatt_callback_evt_str(uint8_t event);
 const char* vcp_controller_handle_vcs_evt_str(uint8_t event);
 
 class VcpControllerImpl;
-VcpControllerImpl* instance;
+static VcpControllerImpl* instance;
 
 class RendererDevices {
  private:
@@ -249,7 +249,7 @@ class VcpControllerImpl : public VcpController {
     RendererDevice* rendererDevice = rendererDevices.FindByAddress(address);
 
     if (!rendererDevice) {
-      LOG(INFO) << "Device not connected to profile" << address;
+      LOG(WARNING) << "Device not connected to profile" << address;
       return;
     }
 

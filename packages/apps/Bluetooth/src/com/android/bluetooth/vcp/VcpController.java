@@ -38,14 +38,16 @@ import android.os.SystemProperties;
 import android.os.UserManager;
 import android.util.Log;
 
-//import com.android.bluetooth.apm;
-//import com.android.bluetooth.cap;
+import com.android.bluetooth.apm.ApmConst;
+import com.android.bluetooth.apm.DeviceProfileMap;
+import com.android.bluetooth.cap.CapService;
 import com.android.bluetooth.BluetoothMetricsProto;
 import com.android.bluetooth.Utils;
 import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.btservice.MetricsLogger;
 import com.android.bluetooth.btservice.ProfileService;
 import com.android.bluetooth.btservice.ServiceFactory;
+import com.android.bluetooth.csipclient.CsipService;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.util.ArrayUtils;
 
@@ -70,8 +72,8 @@ public class VcpController {
 
     private AdapterService mAdapterService;
     private VcpControllerNativeInterface mNativeInterface;
-    //private DeviceProfileMap mDpm;
-    //private CapService mCapService;
+    private DeviceProfileMap mDpm;
+    private CapService mCapService;
     private static VcpController sInstance = null;
     private Context mContext;
 
@@ -85,12 +87,6 @@ public class VcpController {
                 "AdapterService cannot be null when VcpController starts");
         mNativeInterface = Objects.requireNonNull(VcpControllerNativeInterface.getInstance(),
                 "VcpControllerNativeInterface cannot be null when VcpController starts");
-        // mDpm = Objects.requireNonNull(
-         //     DeviceProfileMap.getDeviceProfileMapInstance(),
-         //    "DPM cannot be null when VcpController starts");
-         // mCapService = Objects.requireNonNull(
-         //     CapService.getCapService(),
-         //     "CAP cannot be null when VcpController starts");
 
         // Start handler thread for state machines
         mStateMachines.clear();
@@ -199,20 +195,31 @@ public class VcpController {
                 Log.e(TAG, "Cannot connect to " + device + " : no state machine");
             }
 
+            int preConnMode;
             if (mConnectionMode.containsKey(device)) {
-                int connMode = mConnectionMode.get(device);
-                if ((connMode & mode) == 0) {
-                    connMode = connMode | mode;
+                preConnMode = mConnectionMode.get(device);
+                if ((preConnMode & mode) == 0) {
+                    int connMode = preConnMode | mode;
                     mConnectionMode.put(device, connMode);
                     broadcastConnectionModeChanged(device, connMode);
                 }
             } else {
+                preConnMode = BluetoothVcp.MODE_NONE;
                 mConnectionMode.put(device, mode);
                 broadcastConnectionModeChanged(device, mode);
             }
 
             if (smConnect.getConnectionState() != BluetoothProfile.STATE_CONNECTED) {
                 smConnect.sendMessage(VcpControllerStateMachine.CONNECT, device);
+            } else {
+                if (preConnMode == BluetoothVcp.MODE_BROADCAST &&
+                        mode == BluetoothVcp.MODE_UNICAST) {
+                    Log.d(TAG, "VCP connection from BROADCAST-ONLY to UNICAST_BROADCAST: " + device);
+                    int initial_volume = getAbsoluteVolume(device);
+                    if (initial_volume != -1) {
+                        setAbsVolumeSupport(device, true, initial_volume);
+                    }
+                }
             }
         }
 
@@ -237,13 +244,18 @@ public class VcpController {
         }
 
         synchronized (mStateMachines) {
-            int connMode = getConnectionMode(device);
-            if ((connMode & mode) != 0) {
-                connMode = connMode & ~mode;
+            int preConnMode = getConnectionMode(device);
+            int connMode = BluetoothVcp.MODE_NONE;
+
+            if ((preConnMode & mode) != 0) {
+                connMode = preConnMode & ~mode;
                 broadcastConnectionModeChanged(device, connMode);
+            } else {
+                Log.d(TAG, "disconnect ignore as Vcp is not connected for mode: " + mode);
+                return false;
             }
 
-            if (connMode == 0) {
+            if (connMode == BluetoothVcp.MODE_NONE) {
                 mConnectionMode.remove(device);
                 VcpControllerStateMachine stateMachine = mStateMachines.get(device);
                 if (stateMachine == null) {
@@ -260,6 +272,11 @@ public class VcpController {
                 stateMachine.sendMessage(VcpControllerStateMachine.DISCONNECT, device);
             } else {
                 mConnectionMode.put(device, connMode);
+                if (preConnMode == BluetoothVcp.MODE_UNICAST_BROADCAST &&
+                        mode == BluetoothVcp.MODE_UNICAST) {
+                    Log.d(TAG, "VCP connection from UNICAST_BROADCAST to BROADCAST-ONLY: " + device);
+                    setAbsVolumeSupport(device, false, -1);
+                }
             }
         }
         return true;
@@ -398,7 +415,7 @@ public class VcpController {
      * Check if VCP is connected for broadcast mode
      *
      * @param device: remote device instance
-     * @return true if VCP is connected for broadcast
+     * @return true if VCP is connected for broadcast or uncast-broadcast
      * return false if VCP is connected for unicast-only
      */
     public boolean isBroadcastDevice(BluetoothDevice device) {
@@ -458,6 +475,15 @@ public class VcpController {
         }
     }
 
+    int getCsipSetId(BluetoothDevice device, ParcelUuid uuid) {
+        CsipService csipService = CsipService.getCsipService();
+        if (csipService != null) {
+            return csipService.getRemoteDeviceSetId(device, uuid);
+        } else {
+            return -1;
+        }
+    }
+
     void onConnectionStateChangedFromStateMachine(BluetoothDevice device,
             int newState, int prevState) {
         Log.d(TAG, "onConnectionStateChangedFromStateMachine for device: " + device
@@ -468,33 +494,77 @@ public class VcpController {
             return;
         }
 
+        mDpm = DeviceProfileMap.getDeviceProfileMapInstance();
+        mCapService = CapService.getCapService();
+        BluetoothDevice grpDevice = mCapService.getGroup(device);
+
         synchronized (mStateMachines) {
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 int bondState = mAdapterService.getBondState(device);
                 if (bondState == BluetoothDevice.BOND_NONE) {
                     removeStateMachine(device);
                 }
-                /* Update VCP profile disconnected to APM/CAP
-                mDpm.profileConnectionUpdate(device,
-                ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, false);
 
-                mDpm.profileConnectionUpdate(device,
-                ApmConst.AudioFeatures.CALL_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, false);
+                if (mCapService != null &&
+                    (mCapService.isVcpPeerDeviceConnected(device, getCsipSetId(device, null)))) {
+                    Log.d(TAG, "VCP Peer device connected, this is not last member, skip update to APM ");
+                } else {
+                    ///* Update VCP profile disconnected to APM/CAP
+                    Log.d(TAG, "All group members are disconnected, update to APM");
+                    if (mDpm != null) {
+                        mDpm.profileConnectionUpdate(grpDevice,
+                            ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, false);
 
-                mCapService.setAbsVolSupport(device, false);
-                */
+                        mDpm.profileConnectionUpdate(grpDevice,
+                            ApmConst.AudioFeatures.CALL_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, false);
+                    }
+                }
+                setAbsVolumeSupport(device, false, -1);
+                //*/
                 Log.d(TAG, "VCP get disconnected with renderer device: " + device);
             } else if (newState == BluetoothProfile.STATE_CONNECTED) {
                 Log.d(TAG, "VCP get connected with renderer device: " + device);
-                /* Update VCP profile connected to APM/CAP
-                mDpm.profileConnectionUpdate(device,
-                ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, true);
 
-                mDpm.profileConnectionUpdate(device,
-                ApmConst.AudioFeatures.CALL_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, true);
+                if (mCapService != null &&
+                    (mCapService.isVcpPeerDeviceConnected(device, getCsipSetId(device, null)))) {
+                    Log.d(TAG, "VCP Peer device connected, this is not first connected member, skip update to APM ");
+                } else {
+                    ///* Update VCP profile connected to APM/CAP
+                    Log.d(TAG, "The first connected memeber, update to APM");
+                    if (mDpm != null) {
+                        mDpm.profileConnectionUpdate(grpDevice,
+                            ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, true);
 
-                mCapService.setAbsVolSupport(device, true);
-                */
+                        mDpm.profileConnectionUpdate(grpDevice,
+                            ApmConst.AudioFeatures.CALL_VOLUME_CONTROL, ApmConst.AudioProfiles.VCP, true);
+                    }
+                }
+                // Set Abs Volume Support with true until get initial volume of remote
+                //*/
+            }
+        }
+    }
+
+    void setAbsVolumeSupport(BluetoothDevice device, boolean isAbsVolSupported, int initial_volume) {
+        mCapService = CapService.getCapService();
+        if (mCapService != null) {
+            if (isAbsVolSupported) {
+                if (getConnectionMode(device) == BluetoothVcp.MODE_UNICAST ||
+                        getConnectionMode(device) == BluetoothVcp.MODE_UNICAST_BROADCAST) {
+                    Log.d(TAG, "set abs volume support for unicast or unicast_broadcast connection ");
+                    mCapService.setAbsVolSupport(device, true, initial_volume);
+                } else if (getConnectionMode(device) == BluetoothVcp.MODE_BROADCAST){
+                    Log.d(TAG, "Just update initial volume to CAP for broadcast-only connection ");
+                    mCapService.onVolumeStateChanged(device, initial_volume);
+                }
+            } else {
+                if (getConnectionMode(device) == BluetoothVcp.MODE_BROADCAST ||
+                        getConnectionMode(device) == BluetoothVcp.MODE_NONE) {
+                    Log.d(TAG, "Disable abs volume support if only have broadcast connection or no vcp connection ");
+                    mCapService.setAbsVolSupport(device, false, initial_volume);
+                } else {
+                    Log.w(TAG, "Unexpected disabling abs volume support request in unicast mode");
+                }
             }
         }
     }
@@ -502,7 +572,10 @@ public class VcpController {
     void notifyVolumeChanged(BluetoothDevice device, int volume) {
         Log.d(TAG, "notify volume changed for renderer device: " + device);
         // Notify CAP volume changed for device
-        // mCapService.onVolumeStateChanged(device, volume);
+        mCapService = CapService.getCapService();
+        if (mCapService != null) {
+            mCapService.onVolumeStateChanged(device, volume);
+        }
         Intent intent = new Intent(BluetoothVcp.ACTION_VOLUME_CHANGED);
         intent.putExtra(BluetoothVcp.EXTRA_VOLUME, volume);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device);
@@ -514,7 +587,10 @@ public class VcpController {
     void notifyMuteChanged(BluetoothDevice device, boolean mute) {
         Log.d(TAG, "notify mute changed for renderer device: " + device + " mute: " + mute);
         // Notify CAP mute changed
-        //mCapService.onMuteStatusChanged (device, mute);
+        mCapService = CapService.getCapService();
+        if (mCapService != null) {
+            mCapService.onMuteStatusChanged (device, mute);
+        }
         Intent intent = new Intent(BluetoothVcp.ACTION_MUTE_CHANGED);
         intent.putExtra(BluetoothVcp.EXTRA_MUTE, mute);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device);
