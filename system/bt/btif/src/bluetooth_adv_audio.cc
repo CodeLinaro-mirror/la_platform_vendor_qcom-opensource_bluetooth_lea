@@ -42,6 +42,7 @@
 #include <hardware/bt_apm.h>
 #include <hardware/bt_cap.h>
 #include <hardware/bt_pacs_client.h>
+#include <hardware/bt_vcp_controller.h>
 #include "osi/include/log.h"
 #include "btif_bap_config.h"
 #include "bta_csip_api.h"
@@ -56,12 +57,15 @@
 
 /* list all extended interfaces here */
 using bluetooth::bap::pacs::PacsClientInterface;
+using bluetooth::vcp_controller::VcpControllerInterface;
 extern PacsClientInterface *btif_pacs_client_get_interface();
 extern bt_apm_interface_t *btif_apm_get_interface();
 extern btcap_initiator_interface_t* btif_cap_initiator_get_interface();
 extern btbap_broadcast_interface_t * btif_bap_broadcast_get_interface();
 /* Coordinated set identification profile - client */
 extern btcsip_interface_t* btif_csip_get_interface();
+/*Vcp Controller*/
+extern VcpControllerInterface* btif_vcp_get_controller_interface();
 
 /*******************************************************************************
  *  Functions
@@ -101,6 +105,10 @@ const void* get_adv_audio_profile_interface(const char* profile_id) {
 
   if (is_profile(profile_id, BT_PROFILE_CSIP_CLIENT_ID)) {
     return btif_csip_get_interface();
+  }
+
+  if (is_profile(profile_id, BT_PROFILE_VOLUME_CONTROL_ID)) {
+    return btif_vcp_get_controller_interface();
   }
   return NULL;
 }
