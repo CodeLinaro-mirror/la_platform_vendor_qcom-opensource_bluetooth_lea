@@ -84,6 +84,10 @@ import android.bluetooth.BluetoothCsipCallbacks;
 import android.bluetooth.CoordinatedSet;
 //_CSIP*/
 
+///*_VCP
+import android.bluetooth.BluetoothVcp;
+import com.android.bluetooth.vcp.VcpController;
+//_VCP*/
 
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.PeriodicAdvertisingCallback;
@@ -259,6 +263,7 @@ final class BassClientStateMachine extends StateMachine {
     private boolean mNoCSIPReconn = false;
     private boolean mPublicAddrForcSrc = false;
     private boolean mForceSB = false;
+    private boolean mVcpForBroadcast = false;
 
     //broadcast receiver state indicies
     private static final int BCAST_RCVR_STATE_SRC_ID_IDX = 0;
@@ -313,6 +318,7 @@ final class BassClientStateMachine extends StateMachine {
         mNoCSIPReconn = SystemProperties.getBoolean("persist.vendor.service.bt.noCsipRec", false);
         mPublicAddrForcSrc = SystemProperties.getBoolean("persist.vendor.service.bt.pAddrForcSource", false);
         mForceSB = SystemProperties.getBoolean("persist.vendor.service.bt.forceSB", false);
+        mVcpForBroadcast = SystemProperties.getBoolean("persist.vendor.service.bt.vcpForBroadcast", false);
     }
 
     static BassClientStateMachine make(BluetoothDevice device, BCService svc,
@@ -1120,6 +1126,20 @@ final class BassClientStateMachine extends StateMachine {
                     }
                     _PACS*/
                 }
+
+                ///*_VCP
+                if (mVcpForBroadcast) {
+                    VcpController vcpController = VcpController.getVcpController();
+                    if (vcpController != null) {
+                        log("trigger disconnect to Vcp Renderer");
+                        if (!vcpController.disconnect(mDevice, BluetoothVcp.MODE_BROADCAST)) {
+                            log("Disconnect Vcp failed");
+                        }
+                    } else {
+                        Log.e(TAG, "VcpController interface is null");
+                    }
+                }
+                //_VCP*/
                  broadcastConnectionState(mDevice, mLastConnectionState,
                               BluetoothProfile.STATE_DISCONNECTED);
             }
@@ -1578,6 +1598,20 @@ final class BassClientStateMachine extends StateMachine {
                     }
                     */
                  }
+
+                ///*_VCP
+                if (mVcpForBroadcast) {
+                    VcpController vcpController = VcpController.getVcpController();
+                    if (vcpController != null) {
+                        log("trigger connect to Vcp Renderer");
+                        if (!vcpController.connect(mDevice, BluetoothVcp.MODE_BROADCAST)) {
+                            log("Connect vcp failed");
+                        }
+                    } else {
+                        Log.e(TAG, "VcpController interface is null");
+                    }
+                }
+                //_VCP*/
              }
         }
 
