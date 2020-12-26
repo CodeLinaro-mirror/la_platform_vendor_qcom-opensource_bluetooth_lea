@@ -442,6 +442,9 @@ public class ActiveDeviceManagerService {
                                BluetoothProfile.A2DP, suppressNoisyIntent, -1);
                         }
                     }
+
+                    VolumeManager mVolumeManager = VolumeManager.get();
+                    mVolumeManager.onActiveDeviceChange(Current.Device, mAudioType);
                 }
 
                 if(!enabled)

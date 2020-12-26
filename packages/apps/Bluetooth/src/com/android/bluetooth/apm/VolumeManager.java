@@ -36,6 +36,7 @@ import android.bluetooth.BluetoothHeadset;
 import com.android.bluetooth.btservice.AdapterService;
 import com.android.bluetooth.a2dp.A2dpService;
 import com.android.bluetooth.avrcp.Avrcp_ext;
+import com.android.bluetooth.cap.CapService;
 import com.android.bluetooth.hfp.HeadsetService;
 
 import android.content.BroadcastReceiver;
@@ -55,6 +56,7 @@ public class VolumeManager {
     private static VolumeManager mVolumeManager = null;
     private DeviceVolume mMedia;
     private DeviceVolume mCall;
+    private DeviceVolume mBroadcast;
     private DeviceProfileMap dpm;
     private MediaAudio mMediaAudio;
     private static Context mContext;
@@ -63,12 +65,14 @@ public class VolumeManager {
 
     public static final String CALL_VOLUME_MAP = "bluetooth_call_volume_map";
     public static final String MEDIA_VOLUME_MAP = "bluetooth_media_volume_map";
+    public static final String BROADCAST_VOLUME_MAP = "bluetooth_broadcast_volume_map";
     public final String ACTION_SHUTDOWN = "android.intent.action.ACTION_SHUTDOWN";
     public final String ACTION_POWER_OFF = "android.intent.action.QUICKBOOT_POWEROFF";
 
     private VolumeManager() {
         mCall = new DeviceVolume(mContext, CALL_VOLUME_MAP);
         mMedia = new DeviceVolume(mContext, MEDIA_VOLUME_MAP);
+        mBroadcast = new DeviceVolume(mContext, BROADCAST_VOLUME_MAP);
 
         dpm = DeviceProfileMap.getDeviceProfileMapInstance();
         mMediaAudio = MediaAudio.get();
@@ -95,8 +99,10 @@ public class VolumeManager {
     }
 
     public void cleanup() {
+        handleDeviceShutdown();
         mCall = null;
         mMedia = null;
+        mBroadcast = null;
         mContext.unregisterReceiver(mVolumeManagerReceiver);
         mVolumeManagerReceiver = null;
         AbsVolumeSupport.clear();
@@ -112,8 +118,18 @@ public class VolumeManager {
             return mCall;
         } else if(ApmConst.AudioFeatures.MEDIA_AUDIO == mAudioType) {
             return mMedia;
+        } else if(ApmConst.AudioFeatures.BROADCAST_AUDIO == mAudioType) {
+            return mBroadcast;
         }
         return null;
+    }
+
+    public int getConnectionMode(BluetoothDevice device) {
+        CapService mCapService = CapService.getCapService();
+        if(mCapService == null) {
+            return -1;
+        }
+        return mCapService.getVcpConnMode(device);
     }
 
     public void setMediaAbsoluteVolume (int volume) {
@@ -130,7 +146,11 @@ public class VolumeManager {
                 mAvrcp.setAbsoluteVolume(volume);
             }
         } else if(ApmConst.AudioProfiles.VCP == mMedia.mProfile) {
-            // update CAP here
+            CapService mCapService = CapService.getCapService();
+            if(mCapService != null) {
+                mMedia.updateVolume(volume);
+                mCapService.setAbsoluteVolume(mMedia.mDevice, volume);
+            }
         }
     }
 
@@ -147,6 +167,20 @@ public class VolumeManager {
         mMedia.updateVolume(volume);
     }
 
+    public void updateBroadcastVolume (BluetoothDevice device, int volume) {
+        mBroadcast.updateVolume(device, volume);
+        CapService mCapService = CapService.getCapService();
+        BluetoothDevice mGroupDevice = mCapService.getGroup(device);
+        mCapService.setAbsoluteVolume(mGroupDevice, volume);
+        mBroadcast.updateVolume(mGroupDevice, volume);
+    }
+
+    public void setMute(BluetoothDevice device, boolean muteStatus) {
+        CapService mCapService = CapService.getCapService();
+        BluetoothDevice mGroupDevice = mCapService.getGroup(device);
+        mCapService.setMute(mGroupDevice, muteStatus);
+    }
+
     public void setCallVolume (int volume) {
         if(mCall.mDevice == null) {
             Log.e (TAG, "setCallVolume: No Device Active for Call. Ignore");
@@ -161,19 +195,40 @@ public class VolumeManager {
         }
     }
 
-    public void onVolumeChange(int volume, int mAudioType, boolean showUI) {
+    public int getConnectionState(BluetoothDevice device) {
+        CapService mCapService = CapService.getCapService();
+        return mCapService.getVcpConnState(device);
+    }
+
+    public void onConnStateChange(BluetoothDevice device, int state) {
+    }
+
+    public void onVolumeChange(int volume, int audioType, boolean showUI) {
         int flag = showUI ? AudioManager.FLAG_SHOW_UI : 0;
-        if(mAudioType == ApmConst.AudioFeatures.CALL_AUDIO){
+        if(audioType == ApmConst.AudioFeatures.CALL_AUDIO){
             mCall.updateVolume(volume);
             /*TODO: Use call Audio instance here*/
             mMediaAudio.getAudioManager().setStreamVolume(AudioManager.STREAM_BLUETOOTH_SCO,
                     volume, flag);
-        } else if(mAudioType == ApmConst.AudioFeatures.MEDIA_AUDIO) {
+        } else if(audioType == ApmConst.AudioFeatures.MEDIA_AUDIO) {
             mMedia.updateVolume(volume);
             mMediaAudio.getAudioManager().setStreamVolume(AudioManager.STREAM_MUSIC, volume,
                     flag | AudioManager.FLAG_BLUETOOTH_ABS_VOLUME);
         }
     }
+
+    public void onVolumeChange(BluetoothDevice device, int volume, int audioType) {
+        if ((VolumeType(audioType) == mCall && device.equals(mCall.mDevice)) ||
+            (VolumeType(audioType) == mMedia && device.equals(mMedia.mDevice))) {
+            onVolumeChange(volume, audioType, true);
+        } else {
+            mBroadcast.updateVolume(device, volume);
+        }
+    }
+
+    public void onMuteStatusChange(BluetoothDevice device, boolean isMute, int audioType) {
+    }
+
 
     public void onActiveDeviceChange(BluetoothDevice device, int audioType) {
         if(device == null) {
@@ -191,12 +246,17 @@ public class VolumeManager {
                         device.getAddress(), isAbsSupported);
 
                 Log.i(TAG, "ActiveDeviceChange: Profile: " + mProfile + ". New Volume: " + mDeviceVolume.mVolume);
+
                 setMediaAbsoluteVolume(mDeviceVolume.mVolume);
             }
         }
     }
 
-    /*Should be called by AVRCP and VCP after every active device change*/
+    /*Should be called by AVRCP and VCP after every connection*/
+    public void setAbsoluteVolumeSupport(BluetoothDevice device, boolean isSupported, int initVol) {
+        setAbsoluteVolumeSupport(device, isSupported);
+    }
+
     public void setAbsoluteVolumeSupport(BluetoothDevice device, boolean isSupported) {
         Log.i(TAG, "setAbsoluteVolumeSupport device " + device);
         if(device == null)
@@ -227,6 +287,20 @@ public class VolumeManager {
         return VolumeType(audioType).mVolume;
     }
 
+    public int getBassVolume(BluetoothDevice device) {
+        CapService mCapService = CapService.getCapService();
+        BluetoothDevice mGroupDevice = mCapService.getGroup(device);
+        return mBroadcast.getVolume(mGroupDevice);
+    }
+
+    public boolean getMuteStatus(BluetoothDevice device) {
+        CapService mCapService = CapService.getCapService();
+        if(mCapService == null) {
+            return false;
+        }
+        return mCapService.isVcpMute(device);
+    }
+
     void handleDeviceUnbond(BluetoothDevice device) {
         if(device == mCall.mDevice) {
             mCall.reset();
@@ -237,9 +311,11 @@ public class VolumeManager {
 
         mCall.removeDevice(device);
         mMedia.removeDevice(device);
+        mBroadcast.removeDevice(device);
     }
 
     void handleDeviceShutdown() {
+        Log.i(TAG, "handleDeviceShutdown Save Volume start");
         if(mCall.mDevice != null) {
             mCall.saveVolume();
             mCall.reset();
@@ -248,6 +324,8 @@ public class VolumeManager {
             mMedia.saveVolume();
             mMedia.reset();
         }
+        mBroadcast.saveVolume();
+        Log.i(TAG, "handleDeviceShutdown Save Volume end");
     }
 
     class DeviceVolume {
@@ -255,6 +333,7 @@ public class VolumeManager {
         int mVolume;
         int mProfile;
         boolean mSupportAbsoluteVolume;
+        Map<String, Integer> mBassVolMap;
 
         Context mContext;
         private String mAudioTypeStr;
@@ -267,10 +346,16 @@ public class VolumeManager {
             mVolumeMap = map;
             mSupportAbsoluteVolume = false;
 
-            if(map == "bluetooth_call_volume_map")
-                mAudioTypeStr = "Call";
-            else
+            if(map == "bluetooth_call_volume_map") {
+                 mAudioTypeStr = "Call";
+            }
+            else if(map == "bluetooth_media_volume_map") {
                 mAudioTypeStr = "Media";
+            }
+            else {
+                mAudioTypeStr = "Broadcast";
+                mBassVolMap = new ConcurrentHashMap<String, Integer>();
+            }
         }
 
         void updateDevice (BluetoothDevice device, int profile) {
@@ -278,6 +363,7 @@ public class VolumeManager {
             mProfile = profile;
 
             mVolume = getSavedVolume(device);
+            Log.i (TAG, "New " + mAudioTypeStr + " device: " + mDevice + " Vol: " + mVolume);
         }
 
         int getSavedVolume (BluetoothDevice device) {
@@ -291,11 +377,37 @@ public class VolumeManager {
             mVolume = volume;
         }
 
+        void updateVolume (BluetoothDevice device, int volume) {
+            if(mAudioTypeStr.equals("Broadcast")) {
+                mBassVolMap.put(device.getAddress(), volume);
+            }
+        }
+        int getVolume(BluetoothDevice device) {
+            if(device == null) {
+                Log.e (TAG, "Null Device passed");
+                return 7;
+            }
+            if(mAudioTypeStr.equals("Broadcast")) {
+                if(mBassVolMap.containsKey(device.getAddress())) {
+                    return mBassVolMap.getOrDefault(device.getAddress(), 7);
+                } else {
+                    int mSavedVolume = getSavedVolume(device);
+                    mBassVolMap.put(device.getAddress(), mSavedVolume);
+                    return mSavedVolume;
+                }
+            }
+            return 7;
+        }
         private SharedPreferences getVolumeMap() {
             return mContext.getSharedPreferences(mVolumeMap, Context.MODE_PRIVATE);
         }
 
         public void saveVolume() {
+            if(mAudioTypeStr.equals("Broadcast")) {
+                saveBroadcastVolume();
+                return;
+            }
+
             if(mDevice == null) {
                 Log.e (TAG, "saveVolume: No Device Active for " + mAudioTypeStr + ". Ignore");
                 return;
@@ -304,6 +416,28 @@ public class VolumeManager {
             SharedPreferences.Editor pref = getVolumeMap().edit();
             pref.putInt(mDevice.getAddress(), mVolume);
             pref.apply();
+            Log.i (TAG, "Saved " + mAudioTypeStr + " Volume: " + mVolume + " for device: " + mDevice);
+        }
+
+        public void saveBroadcastVolume() {
+            SharedPreferences.Editor pref = getVolumeMap().edit();
+            for(Map.Entry<String, Integer> itr : mBassVolMap.entrySet()) {
+                pref.putInt(itr.getKey(), itr.getValue());
+            }
+            pref.apply();
+        }
+
+        public void saveVolume(BluetoothDevice device) {
+            if(device == null) {
+                Log.e (TAG, "Null Device passed");
+                return;
+            }
+            if(mAudioTypeStr.equals("Broadcast")) {
+                int mVol = mBassVolMap.getOrDefault(device.getAddress(), 7);
+                SharedPreferences.Editor pref = getVolumeMap().edit();
+                pref.putInt(device.getAddress(), mVol);
+                pref.apply();
+            }
         }
 
         void removeDevice(BluetoothDevice device) {
@@ -313,6 +447,7 @@ public class VolumeManager {
         }
 
         void reset () {
+            Log.i (TAG, "Reset " + mAudioTypeStr + " Device: " + mDevice);
             mDevice = null;
             mVolume = SAFE_VOL;
             mProfile = ApmConst.AudioProfiles.NONE;
