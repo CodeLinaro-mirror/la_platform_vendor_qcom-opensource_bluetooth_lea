@@ -130,6 +130,7 @@ public class MediaAudio {
     public static MediaAudio init(Context context) {
         if(sMediaAudio == null) {
             sMediaAudio = new MediaAudio(context);
+            MediaAudioIntf.init(sMediaAudio);
         }
         return sMediaAudio;
     }
@@ -142,7 +143,7 @@ public class MediaAudio {
         return connect (device, false, false);
     }
 
-    public boolean connect(BluetoothDevice device, boolean allProfile) {
+    public boolean connect(BluetoothDevice device, Boolean allProfile) {
         return connect (device, allProfile, false);
     }
 
@@ -205,7 +206,7 @@ public class MediaAudio {
         return disconnect(device, false);
     }
 
-    public boolean disconnect(BluetoothDevice device, boolean allProfile) {
+    public boolean disconnect(BluetoothDevice device, Boolean allProfile) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
         Log.i(TAG, "Disconnect: " + device);
         MediaDevice mMediaDevice = null;
@@ -250,7 +251,7 @@ public class MediaAudio {
         return connectedDevices;
     }
 
-    public List<BluetoothDevice> getDevicesMatchingConnectionStates(int[] states) {
+    public List<BluetoothDevice> getDevicesMatchingConnectionStates(Integer[] states) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_PERM, "Need BLUETOOTH permission");
 
         Log.i(TAG, "getDevicesMatchingConnectionStates: ");
@@ -475,7 +476,7 @@ public class MediaAudio {
         return BluetoothA2dp.OPTIONAL_CODECS_PREF_UNKNOWN;
     }
 
-    public void setOptionalCodecsEnabled(BluetoothDevice device, int value) {
+    public void setOptionalCodecsEnabled(BluetoothDevice device, Integer value) {
         Log.i(TAG, "setOptionalCodecsEnabled: " + value);
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
         if (value != BluetoothA2dp.OPTIONAL_CODECS_PREF_UNKNOWN
@@ -496,7 +497,7 @@ public class MediaAudio {
         return BluetoothProfile.CONNECTION_POLICY_UNKNOWN;
     }
 
-    public boolean setConnectionPolicy(BluetoothDevice device, int connectionPolicy) {
+    public boolean setConnectionPolicy(BluetoothDevice device, Integer connectionPolicy) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED,
                 "Need BLUETOOTH_PRIVILEGED permission");
         if (DBG) {
@@ -515,7 +516,7 @@ public class MediaAudio {
         return setSuccessfully;
     }
 
-    public boolean setSilenceMode(BluetoothDevice device, boolean silence) {
+    public boolean setSilenceMode(BluetoothDevice device, Boolean silence) {
         if (DBG) {
             Log.d(TAG, "setSilenceMode(" + device + "): " + silence);
         }
@@ -530,7 +531,7 @@ public class MediaAudio {
         return true;
     }
 
-    public void onConnStateChange(BluetoothDevice device, int state, int profile) {
+    public void onConnStateChange(BluetoothDevice device, Integer state, Integer profile) {
         int prevState;
         if(device == null)
             return;
@@ -611,7 +612,8 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
         }
         onConnStateChange(device, state, profile);
     }
-    public void onStreamStateChange(BluetoothDevice device, int streamStatus) {
+
+    public void onStreamStateChange(BluetoothDevice device, Integer streamStatus) {
         int prevStatus;
         if(device == null)
             return;
@@ -628,12 +630,12 @@ Log.w(TAG, "onConnStateChange: mMediaDevice: " + mMediaDevice);
         broadcastStreamState(device, prevStatus, streamStatus);
     }
 
-    public void onCodecConfigChange(BluetoothDevice device, BluetoothCodecStatus mCodecStatus, int profile) {
+    public void onCodecConfigChange(BluetoothDevice device, BluetoothCodecStatus mCodecStatus, Integer profile) {
         onCodecConfigChange(device, mCodecStatus, profile, true);
     }
 
     public void onCodecConfigChange(BluetoothDevice device,
-            BluetoothCodecStatus codecStatus, int profile, boolean updateAudio) {
+            BluetoothCodecStatus codecStatus, Integer profile, Boolean updateAudio) {
         if(device == null || codecStatus == null)
             return;
         MediaDevice mMediaDevice = mMediaDevices.get(device.getAddress());

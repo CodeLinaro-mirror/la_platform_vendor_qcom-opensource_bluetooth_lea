@@ -41,6 +41,7 @@ import android.bluetooth.BluetoothHeadset;
 import android.bluetooth.BluetoothProfile;
 import com.android.bluetooth.Utils;
 import android.content.Context;
+import java.lang.Integer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -77,6 +78,7 @@ public class CallAudio {
     public static CallAudio init(Context context) {
         if(mCallAudio == null) {
             mCallAudio = new CallAudio(context);
+            CallAudioIntf.init(mCallAudio);
         }
         return mCallAudio;
     }
@@ -321,7 +323,7 @@ public class CallAudio {
         return mStatus;
     }
 
-    public boolean setConnectionPolicy(BluetoothDevice device, int connectionPolicy) {
+    public boolean setConnectionPolicy(BluetoothDevice device, Integer connectionPolicy) {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_PRIVILEGED,
                 "Need BLUETOOTH_PRIVILEGED permission");
         boolean mStatus;
@@ -450,7 +452,7 @@ public class CallAudio {
                 HeadsetService.BLUETOOTH_PERM);
     }
 
-    public void onConnStateChange(BluetoothDevice device, int state, int profile) {
+    public void onConnStateChange(BluetoothDevice device, Integer state, Integer profile) {
         int prevState;
         if(device == null)
             return;
@@ -491,7 +493,7 @@ public class CallAudio {
         }
     }
 
-    public void onAudioStateChange(BluetoothDevice device, int state) {
+    public void onAudioStateChange(BluetoothDevice device, Integer state) {
         int prevStatus;
         if(device == null)
             return;

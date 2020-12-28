@@ -93,6 +93,7 @@ public class VolumeManager {
 
         if(mVolumeManager == null) {
             mVolumeManager = new VolumeManager();
+            VolumeManagerIntf.init(mVolumeManager);
         }
 
         return mVolumeManager;
@@ -135,7 +136,7 @@ public class VolumeManager {
         return mCapService.getVcpConnMode(device);
     }
 
-    public void setMediaAbsoluteVolume (int volume) {
+    public void setMediaAbsoluteVolume (Integer volume) {
         if(mMedia.mDevice == null) {
             Log.e (TAG, "setMediaAbsoluteVolume: No Device Active for Media. Ignore");
             return;
@@ -157,7 +158,7 @@ public class VolumeManager {
         }
     }
 
-    public void updateMediaStreamVolume (int volume) {
+    public void updateMediaStreamVolume (Integer volume) {
         if(mMedia.mDevice == null) {
             Log.e (TAG, "updateMediaStreamVolume: No Device Active for Media. Ignore");
             return;
@@ -184,7 +185,7 @@ public class VolumeManager {
         mCapService.setMute(mGroupDevice, muteStatus);
     }
 
-    public void setCallVolume (int volume) {
+    public void setCallVolume (Integer volume) {
         if(mCall.mDevice == null) {
             Log.e (TAG, "setCallVolume: No Device Active for Call. Ignore");
             return;
@@ -206,7 +207,7 @@ public class VolumeManager {
     public void onConnStateChange(BluetoothDevice device, int state) {
     }
 
-    public void onVolumeChange(int volume, int audioType, boolean showUI) {
+    public void onVolumeChange(Integer volume, Integer audioType, Boolean showUI) {
         int flag = showUI ? AudioManager.FLAG_SHOW_UI : 0;
         if(audioType == ApmConst.AudioFeatures.CALL_AUDIO){
             mCall.updateVolume(volume);
@@ -220,7 +221,7 @@ public class VolumeManager {
         }
     }
 
-    public void onVolumeChange(BluetoothDevice device, int volume, int audioType) {
+    public void onVolumeChange(BluetoothDevice device, Integer volume, Integer audioType) {
         if ((VolumeType(audioType) == mCall && device.equals(mCall.mDevice)) ||
             (VolumeType(audioType) == mMedia && device.equals(mMedia.mDevice))) {
             onVolumeChange(volume, audioType, true);
@@ -259,11 +260,11 @@ public class VolumeManager {
     }
 
     /*Should be called by AVRCP and VCP after every connection*/
-    public void setAbsoluteVolumeSupport(BluetoothDevice device, boolean isSupported, int initVol) {
+    public void setAbsoluteVolumeSupport(BluetoothDevice device, Boolean isSupported, Integer initVol) {
         setAbsoluteVolumeSupport(device, isSupported);
     }
 
-    public void setAbsoluteVolumeSupport(BluetoothDevice device, boolean isSupported) {
+    public void setAbsoluteVolumeSupport(BluetoothDevice device, Boolean isSupported) {
         Log.i(TAG, "setAbsoluteVolumeSupport device " + device);
         if(device == null)
             return;
@@ -281,15 +282,15 @@ public class VolumeManager {
         AbsVolumeSupport.put(device.getAddress(), isSupported);
     }
 
-    public void saveVolume(int audioType) {
+    public void saveVolume(Integer audioType) {
         VolumeType(audioType).saveVolume();
     }
 
-    public int getSavedVolume(BluetoothDevice device, int audioType) {
+    public int getSavedVolume(BluetoothDevice device, Integer audioType) {
         return VolumeType(audioType).getSavedVolume(device);
     }
 
-    public int getActiveVolume(int audioType) {
+    public int getActiveVolume(Integer audioType) {
         return VolumeType(audioType).mVolume;
     }
 

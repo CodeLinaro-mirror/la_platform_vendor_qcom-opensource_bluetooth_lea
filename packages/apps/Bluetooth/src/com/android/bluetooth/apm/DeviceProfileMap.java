@@ -41,6 +41,8 @@ import java.util.ArrayList;
 import com.android.internal.util.ArrayUtils;
 import android.content.Context;
 import android.bluetooth.BluetoothAdapter;
+import java.lang.Integer;
+import java.lang.Boolean;
 import java.util.Objects;
 import android.os.ParcelUuid;
 import android.os.Parcelable;
@@ -67,8 +69,10 @@ public class DeviceProfileMap {
 
     // static method to create instance of Singleton class
     public static DeviceProfileMap getDeviceProfileMapInstance()
-    {   if (DPMSingleInstance == null)
+    {   if (DPMSingleInstance == null) {
             DPMSingleInstance = new DeviceProfileMap();
+            DeviceProfileMapIntf.init(DPMSingleInstance);
+        }
         return DPMSingleInstance;
     }
 
@@ -270,7 +274,7 @@ public class DeviceProfileMap {
         return mSupportedProfileBitMap;
     }
 
-    public int getProfile(BluetoothDevice device, int mAudioFeature) {
+    public int getProfile(BluetoothDevice device, Integer mAudioFeature) {
         int [] mAciveProfileArray;
 
         Log.d(LOGTAG, "getProfile: for the device " + device + " AudioFeature " + mAudioFeature);
@@ -479,7 +483,7 @@ public class DeviceProfileMap {
         return ApmConst.AudioProfiles.NONE;
     }
 
-    public void profileDescoveryUpdate (BluetoothDevice device, int mAudioProfile) {
+    public void profileDescoveryUpdate (BluetoothDevice device, Integer mAudioProfile) {
         int mSupportedProfileBitMap = 0;
         if(mSupportedProfileMap.containsKey(device)) {
             mSupportedProfileBitMap = mSupportedProfileMap.get(device);
@@ -489,8 +493,8 @@ public class DeviceProfileMap {
         mSupportedProfileMap.put(device, mSupportedProfileBitMap);
     }
 
-    public void profileConnectionUpdate(BluetoothDevice device, int mAudioFeature,
-           int mAudioProfile, boolean mProfileStatus) {
+    public void profileConnectionUpdate(BluetoothDevice device, Integer mAudioFeature,
+           Integer mAudioProfile, Boolean mProfileStatus) {
         int mSupportedProfileBitMap = 0;
         int mConnectedProfileBitMap = 0;
         int [] mAciveProfileArray;
@@ -556,7 +560,7 @@ public class DeviceProfileMap {
         }
     }
 
-    public void setActiveProfile(BluetoothDevice device, int mAudioFeature, int mAudioProfile) {
+    public void setActiveProfile(BluetoothDevice device, Integer mAudioFeature, Integer mAudioProfile) {
         int [] mAciveProfileArray;
         Log.d(LOGTAG, "setActiveProfile: device : " + device + " AudioProfile "
             + mAudioProfile + " AudioFeature " + mAudioFeature);

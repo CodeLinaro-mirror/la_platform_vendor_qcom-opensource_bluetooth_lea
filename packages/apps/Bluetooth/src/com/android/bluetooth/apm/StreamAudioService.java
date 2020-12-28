@@ -54,6 +54,9 @@ public class StreamAudioService extends ProfileService {
     private static final String TAG = "APM: StreamAudioService:";
     public static final int LE_AUDIO_UNICAST = 25;
 
+    public static final String CoordinatedAudioServiceName = "com.android.bluetooth.cap.CapService";
+    public static final int COORDINATED_AUDIO_UNICAST = CapService.CAP_AUDIO_UNICAST;
+
     private static StreamAudioService sStreamAudioService;
     private ActiveDeviceManagerService mActiveDeviceManager;
     private MediaAudio mMediaAudio;
@@ -73,6 +76,7 @@ public class StreamAudioService extends ProfileService {
         Log.i(TAG, "start()");
 
         ApmConst.setLeAudioEnabled(true);
+        ApmConstIntf.init();
 
         setStreamAudioService(this);
 

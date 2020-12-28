@@ -77,6 +77,8 @@ import android.media.AudioManager;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.lang.Boolean;
+import java.lang.Integer;
 import java.util.Scanner;
 import android.os.SystemProperties;
 import java.util.Objects;
@@ -131,6 +133,7 @@ public class ActiveDeviceManagerService {
     public static ActiveDeviceManagerService get(Context context) {
         if(sActiveDeviceManager == null) {
             sActiveDeviceManager = new ActiveDeviceManagerService(context);
+            ActiveDeviceManagerServiceIntf.init(sActiveDeviceManager);
         }
         return sActiveDeviceManager;
     }
@@ -139,8 +142,8 @@ public class ActiveDeviceManagerService {
         return sActiveDeviceManager;
     }
 
-    public boolean setActiveDevice(BluetoothDevice device, int mAudioType, boolean isUIReq, boolean playReq) {
-            Log.d(TAG, "setActiveDevice(" + device + ") audioType: " + mAudioType);
+    public boolean setActiveDevice(BluetoothDevice device, Integer mAudioType, Boolean isUIReq, Boolean playReq) {
+        Log.d(TAG, "setActiveDevice(" + device + ") audioType: " + mAudioType);
         synchronized(sm[mAudioType]) {
             sm[mAudioType].mSHOQueue.device = device;
             sm[mAudioType].mSHOQueue.isUIReq = isUIReq;
@@ -160,25 +163,25 @@ public class ActiveDeviceManagerService {
         return isUIReq;
     }
 
-    public boolean setActiveDevice(BluetoothDevice device, int mAudioType, boolean isUIReq) {
+    public boolean setActiveDevice(BluetoothDevice device, Integer mAudioType, Boolean isUIReq) {
         return setActiveDevice(device, mAudioType, isUIReq, false);
     }
 
-    public boolean setActiveDevice(BluetoothDevice device, int mAudioType) {
+    public boolean setActiveDevice(BluetoothDevice device, Integer mAudioType) {
         return setActiveDevice(device, mAudioType, false, false);
     }
 
-    public boolean removeActiveDevice(int mAudioType, boolean forceStopAudio) {
+    public boolean removeActiveDevice(Integer mAudioType, Boolean forceStopAudio) {
         sm[mAudioType].mSHOQueue.forceStopAudio = forceStopAudio;
         setActiveDevice(null, mAudioType, false);
         return true;
     }
 
-    public BluetoothDevice getActiveDevice(int mAudioType) {
+    public BluetoothDevice getActiveDevice(Integer mAudioType) {
         return sm[mAudioType].Current.Device;
     }
 
-    public int getActiveProfile(int mAudioType) {
+    public int getActiveProfile(Integer mAudioType) {
         if(sm[mAudioType].mState == sm[mAudioType].mBroadcasting) {
             // Use Current.Profile here
             return ApmConst.AudioProfiles.BROADCAST_LE;
@@ -188,11 +191,11 @@ public class ActiveDeviceManagerService {
         return ApmConst.AudioProfiles.NONE;
     }
 
-    public boolean onActiveDeviceChange(BluetoothDevice device, int mAudioType) {
+    public boolean onActiveDeviceChange(BluetoothDevice device, Integer mAudioType) {
         return onActiveDeviceChange(device, mAudioType, ApmConst.AudioProfiles.NONE);
     }
 
-    public boolean onActiveDeviceChange(BluetoothDevice device, int mAudioType, int mProfile) {
+    public boolean onActiveDeviceChange(BluetoothDevice device, Integer mAudioType, Integer mProfile) {
         if (device != null || mProfile == ApmConst.AudioProfiles.BROADCAST_LE) {
             DeviceProfileCombo mDeviceProfileCombo = new DeviceProfileCombo(device, mProfile);
             sm[mAudioType].sendMessage(Event.ACTIVE_DEVICE_CHANGE, mDeviceProfileCombo);
