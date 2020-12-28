@@ -99,14 +99,17 @@ public class VolumeManager {
     }
 
     public void cleanup() {
+        Log.i(TAG, "cleanup");
         handleDeviceShutdown();
-        mCall = null;
-        mMedia = null;
-        mBroadcast = null;
-        mContext.unregisterReceiver(mVolumeManagerReceiver);
-        mVolumeManagerReceiver = null;
-        AbsVolumeSupport.clear();
-        AbsVolumeSupport = null;
+        synchronized (mVolumeManager) {
+            mCall = null;
+            mMedia = null;
+            mBroadcast = null;
+            mContext.unregisterReceiver(mVolumeManagerReceiver);
+            mVolumeManagerReceiver = null;
+            AbsVolumeSupport.clear();
+            AbsVolumeSupport = null;
+        }
     }
 
     public static VolumeManager get() {
@@ -232,7 +235,10 @@ public class VolumeManager {
 
     public void onActiveDeviceChange(BluetoothDevice device, int audioType) {
         if(device == null) {
-            VolumeType(audioType).reset();
+            synchronized(mVolumeManager) {
+                if(VolumeType(audioType) != null)
+                    VolumeType(audioType).reset();
+            }
         } else {
             int mProfile = dpm.getProfile(device, audioType == ApmConst.AudioFeatures.CALL_AUDIO?
                     ApmConst.AudioFeatures.CALL_VOLUME_CONTROL:ApmConst.AudioFeatures.MEDIA_VOLUME_CONTROL);
