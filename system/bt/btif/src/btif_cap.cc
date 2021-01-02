@@ -73,20 +73,7 @@
 #include <hardware/bt_pacs_client.h>
 #include "btif/include/btif_tmap.h"
 #include "btif/include/btif_cap_source.h"
-/*bool btif_cap_source_start_session(const RawAddress& peer_address);
-bool btif_cap_source_restart_session(const RawAddress& old_peer_address,
-                                      const RawAddress& new_peer_address);
-bool btif_cap_source_end_session(const RawAddress& peer_address);
-bool btif_cap_source_start_session(const RawAddress& peer_address) {
-    return true;
-}
-bool btif_cap_source_restart_session(const RawAddress& old_peer_address,
-                                      const RawAddress& new_peer_address) {
-                                          return true;
-                                      }
-bool btif_cap_source_end_session(const RawAddress& peer_address) {
-return true;
-}*/
+
 /*****************************************************************************
  *  Constants & Macros
  *****************************************************************************/
@@ -345,15 +332,29 @@ class BtifCapPeer {
   void SetPrefContextType(int preferredContext) {preferred_context_ = preferredContext;};
   uint16_t GetPrefContextType() {return preferred_context_;}
 
-  void set_peer_codec_config(CodecConfig &codec_config) {peer_codec_config = codec_config;}
-  CodecConfig get_peer_codec_config() {return peer_codec_config;}
+  void set_peer_media_codec_config(CodecConfig &codec_config) {
+      peer_media_codec_config = codec_config;
+  }
+  CodecConfig get_peer_media_codec_config() {return peer_media_codec_config;}
 
-  void set_peer_qos_config(QosConfig &qos_config) {peer_qos_config = qos_config;}
-  QosConfig get_peer_qos_config() {return peer_qos_config;}
+  void set_peer_media_qos_config(QosConfig &qos_config) {peer_media_qos_config = qos_config;}
+  QosConfig get_peer_media_qos_config() {return peer_media_qos_config;}
 
-  void set_peer_codec_qos_config(CodecQosConfig &codec_qos_config) {
-      peer_codec_qos_config = codec_qos_config;}
-  CodecQosConfig get_peer_codec_qos_config() {return peer_codec_qos_config;}
+  void set_peer_media_codec_qos_config(CodecQosConfig &codec_qos_config) {
+      peer_media_codec_qos_config = codec_qos_config;}
+  CodecQosConfig get_peer_media_codec_qos_config() {return peer_media_codec_qos_config;}
+
+  void set_peer_voice_codec_config(CodecConfig &codec_config) {
+      peer_voice_codec_config = codec_config;
+  }
+  CodecConfig get_peer_voice_codec_config() {return peer_voice_codec_config;}
+
+  void set_peer_voice_qos_config(QosConfig &qos_config) {peer_voice_qos_config = qos_config;}
+  QosConfig get_peer_voice_qos_config() {return peer_voice_qos_config;}
+
+  void set_peer_voice_codec_qos_config(CodecQosConfig &codec_qos_config) {
+      peer_voice_codec_qos_config = codec_qos_config;}
+  CodecQosConfig get_peer_voice_codec_qos_config() {return peer_voice_codec_qos_config;}
 
   uint8_t PeerId() const { return peer_id_; }
   uint8_t SetId() const { return set_id_; }
@@ -405,9 +406,9 @@ class BtifCapPeer {
   uint16_t context_type_;
   uint16_t profile_type_;
   uint16_t preferred_context_;
-  CodecConfig peer_codec_config;
-  QosConfig peer_qos_config;
-  CodecQosConfig peer_codec_qos_config;
+  CodecConfig peer_media_codec_config, peer_voice_codec_config;
+  QosConfig peer_media_qos_config, peer_voice_qos_config;
+  CodecQosConfig peer_media_codec_qos_config, peer_voice_codec_qos_config;
 };
 
 static void btif_cap_check_and_cancel_lock_release_timer(uint8_t setId);
@@ -694,6 +695,9 @@ void btif_cap_initiator_encoder_user_config_update_req(
 /*****************************************************************************
  *  Static variables
  *****************************************************************************/
+static constexpr uint8_t kCigIdMin = 0;
+static constexpr uint8_t kCigIdMax = BTA_CAP_NUM_CIGS;
+std::map<RawAddress, uint8_t> cig_id_;
 static BtifCapInitiator btif_cap_initiator;
 std::vector<CodecConfig> unicast_codecs_capabilities;
 static const CodecConfig cap_local_capability =
@@ -702,7 +706,8 @@ static const CodecConfig cap_local_capability =
                             CodecSampleRate::CODEC_SAMPLE_RATE_48000,
                             CodecBPS::CODEC_BITS_PER_SAMPLE_24,
                             CodecChannelMode::CODEC_CHANNEL_MODE_STEREO, 0, 0, 0, 0};
-static CodecConfig current_config;
+static CodecConfig current_media_config;
+static CodecConfig current_voice_config;
 static CodecConfig default_config;
 static bool mandatory_codec_selected = false;
 static bool isReconfiguring = false;
@@ -731,7 +736,7 @@ static void btif_cap_initiator_lock_release_timer_timeout(void* data);
 static void btif_cap_check_and_start_group_procedure_timer(uint8_t setId);
 static void btif_cap_check_and_cancel_group_procedure_timer(uint8_t setId);
 static void btif_cap_initiator_group_procedure_timer_timeout(void *data);
-
+bool FindPeerByCigId(uint8_t cig_id);
 static bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed);
 void print_codec_parameters(CodecConfig config);
 void print_qos_parameters(QosConfig qos_config);
@@ -1149,6 +1154,9 @@ bool BtifCapInitiator::DeletePeer(const RawAddress& peer_address) {
   peer->Cleanup();
   peers_.erase(it);
   delete peer;
+  auto itr  = cig_id_.find(peer_address);
+  if (itr == cig_id_.end()) return false;
+  cig_id_.erase(itr);
   return true;
 }
 
@@ -1163,6 +1171,9 @@ void BtifCapInitiator::DeleteIdlePeers() {
     peers_.erase(prev_it);
     delete peer;
   }
+  for (auto itr  = cig_id_.begin(); itr != cig_id_.end(); itr++) {
+    cig_id_.erase(itr);
+  }
 }
 
 void BtifCapInitiator::CleanupAllPeers() {
@@ -1172,6 +1183,10 @@ void BtifCapInitiator::CleanupAllPeers() {
     peer->Cleanup();
     peers_.erase(it);
     delete peer;
+  }
+  while (!cig_id_.empty()) {
+    auto itr = cig_id_.begin();
+    cig_id_.erase(itr);
   }
 //  set_peers_.clear();
 }
@@ -1366,14 +1381,24 @@ bool BtifCapStateMachine::StateIdle::ProcessEvent(uint32_t event, void* p_data) 
       CodecQosConfig conf;
       conn_info.stream_type.type = CONTENT_TYPE_MEDIA; // media
       conn_info.stream_type.audio_context = CONTENT_TYPE_MEDIA;
-      conf = peer_.get_peer_codec_qos_config();
+      conf = peer_.get_peer_media_codec_qos_config();
       print_codec_parameters(conf.codec_config);
       print_qos_parameters(conf.qos_config);
       conn_info.stream_type.direction = ASE_DIRECTION_SINK;
       conn_info.codec_qos_config_pair.push_back(conf);
       std::vector<StreamConnect> streams;
       streams.push_back(conn_info);
-
+      if (false) {//enable when GMAP support is available
+        StreamConnect conn_voice;
+        CodecQosConfig config;
+        conn_voice.stream_type.type = CONTENT_TYPE_CONVERSATIONAL; // media
+        config = peer_.get_peer_voice_codec_qos_config();
+        print_codec_parameters(config.codec_config);
+        print_qos_parameters(config.qos_config);
+        conn_voice.stream_type.direction = ASE_DIRECTION_SRC;
+        conn_voice.codec_qos_config_pair.push_back(config);
+        streams.push_back(conn_voice);
+      }
       if (!sUcastClientInterface) break;//need to check is_direct should be bool/bitmask ?
         sUcastClientInterface->Connect(peer_.PeerAddress(), true, streams);
       peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateOpening);
@@ -1394,9 +1419,6 @@ void BtifCapStateMachine::StateOpening::OnEnter() {
   BTIF_TRACE_DEBUG("%s: Peer %s", __PRETTY_FUNCTION__,
                    peer_.PeerAddress().ToString().c_str());
 
-  // application entered in connecting state when connect request comes at btif layer
-  //btif_report_connection_state(peer_.PeerAddress(),
-  //                             BTCAP_CONNECTION_STATE_CONNECTING, peer_.GetContextType());
 }
 
 void BtifCapStateMachine::StateOpening::OnExit() {
@@ -1429,17 +1451,30 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
           __PRETTY_FUNCTION__, peer_.PeerAddress().ToString().c_str(),
           BtifCapEvent::EventName(event).c_str(), peer_.FlagsToString().c_str(),
           status, contextType);
-
-      if (p_bta_data->state_info.stream_state == StreamState::CONNECTED) {
+      if (contextType == CONTENT_TYPE_MEDIA) {
+        if (p_bta_data->state_info.stream_state == StreamState::CONNECTED) {
+          state = BTCAP_CONNECTION_STATE_CONNECTED;
+          // Report the connection state to the application
+          btif_report_connection_state(peer_.PeerAddress(), state, CONTEXT_TYPE_MUSIC);
+          // Change state to OPENED
+          BTIF_TRACE_DEBUG("%s: received connected state from BAP for media, move in opened state", __func__);
+          peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateOpened);
+        } else if (p_bta_data->state_info.stream_state == StreamState::CONNECTING) {
+          BTIF_TRACE_DEBUG("%s: received connecting state from BAP, ignore", __func__);
+          //ignore
+        }
+      } else if (contextType == CONTENT_TYPE_CONVERSATIONAL) {
+        if (p_bta_data->state_info.stream_state == StreamState::CONNECTED) {
         state = BTCAP_CONNECTION_STATE_CONNECTED;
         // Report the connection state to the application
         btif_report_connection_state(peer_.PeerAddress(), state, CONTEXT_TYPE_MUSIC);
         // Change state to OPENED
-        BTIF_TRACE_DEBUG("%s: received connected state from BAP, move in opened state", __func__);
+        BTIF_TRACE_DEBUG("%s: received connected state from BAP for voice, move in opened state", __func__);
         peer_.StateMachine().TransitionTo(BtifCapStateMachine::kStateOpened);
-      } else if (p_bta_data->state_info.stream_state == StreamState::CONNECTING) {
-        BTIF_TRACE_DEBUG("%s: received connecting state from BAP, ignore", __func__);
-        //ignore
+        } else if (p_bta_data->state_info.stream_state == StreamState::CONNECTING) {
+          BTIF_TRACE_DEBUG("%s: received connecting state from BAP, ignore", __func__);
+          //ignore
+        }
       }
     } break;
 
@@ -1490,20 +1525,25 @@ bool BtifCapStateMachine::StateOpening::ProcessEvent(uint32_t event,
 
     case BTA_CAP_CONFIG_EVT: {//Now handled in reconfiguring state - need to check though
        tBTIF_CAP* p_cap_data = (tBTIF_CAP*)p_data;
-       current_config = p_cap_data->config_info.codec_config;
-       if (mandatory_codec_selected) {
-         BTIF_TRACE_DEBUG("%s: Mandatory codec selected, do not store config", __PRETTY_FUNCTION__);
-       } else {
-         BTIF_TRACE_DEBUG("%s: store configuration", __PRETTY_FUNCTION__);
-       }
-       CodecConfig callback_config = {CodecIndex::CODEC_INDEX_SOURCE_LC3,
-                                      CodecPriority::CODEC_PRIORITY_DEFAULT,
-                                      CodecSampleRate::CODEC_SAMPLE_RATE_48000,
+       uint16_t contextType = p_cap_data->state_info.stream_type.type;
+       if (contextType == CONTENT_TYPE_MEDIA) {
+         current_media_config = p_cap_data->config_info.codec_config;
+         if (mandatory_codec_selected) {
+           BTIF_TRACE_DEBUG("%s: Mandatory codec selected, do not store config", __PRETTY_FUNCTION__);
+         } else {
+           BTIF_TRACE_DEBUG("%s: store configuration", __PRETTY_FUNCTION__);
+         }
+         CodecConfig callback_config = {CodecIndex::CODEC_INDEX_SOURCE_LC3,
+                                        CodecPriority::CODEC_PRIORITY_DEFAULT,
+                                        CodecSampleRate::CODEC_SAMPLE_RATE_48000,
                                         CodecBPS::CODEC_BITS_PER_SAMPLE_24,
-                                      CodecChannelMode::CODEC_CHANNEL_MODE_STEREO, 0, 0, 0, 0};
-       btif_cap_report_source_codec_state(peer_.PeerAddress(), callback_config,
-                                        unicast_codecs_capabilities,
-                                         unicast_codecs_capabilities, CONTEXT_TYPE_MUSIC);
+                                        CodecChannelMode::CODEC_CHANNEL_MODE_STEREO, 0, 0, 0, 0};
+         btif_cap_report_source_codec_state(peer_.PeerAddress(), callback_config,
+                                            unicast_codecs_capabilities,
+                                            unicast_codecs_capabilities, CONTEXT_TYPE_MUSIC);
+       } else if (contextType == CONTENT_TYPE_CONVERSATIONAL) {
+         current_voice_config = p_cap_data->config_info.codec_config;
+       }
       //Handle BAP START if reconfig comes in mid of streaming
       //peer_.SetStreamReconfigInfo(p_cap->cap_reconfig);
       //TODO: local capabilities
@@ -1755,7 +1795,7 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
       }
       if (p_cap->state_info.stream_state == StreamState::CONNECTED) {
         //btcap_connection_state_t state = BTCAP_CONNECTION_STATE_CONNECTED;
-        if (contextType == CONTEXT_TYPE_MUSIC) {
+        if (contextType == CONTENT_TYPE_MEDIA) {
             if (peer_.IsPeerActiveForMusic()) {
               LOG(INFO) << __PRETTY_FUNCTION__ << " : Peer " << peer_.PeerAddress()
                     << " : Reconfig done - calling startSession() to audio HAL";
@@ -1777,6 +1817,10 @@ bool BtifCapStateMachine::StateOpened::ProcessEvent(uint32_t event,
               if (!sUcastClientInterface) break;
                 sUcastClientInterface->Start(peer_.PeerAddress(), start_streams);
             }
+        } else if (contextType == CONTENT_TYPE_CONVERSATIONAL) {
+            BTIF_TRACE_DEBUG("%s: voice context connected, remain in opened state", __func__);
+            //btif_report_connection_state(peer_.PeerAddress(),
+            //                       BTCAP_CONNECTION_STATE_CONNECTED, CONTEXT_TYPE_VOICE);
         }
       } else {
         //Nedd to check for connecting case
@@ -2875,10 +2919,65 @@ static bt_status_t codec_config_cap_initiator(const RawAddress& peer_address,
   return status;
 }
 
+static bool change_context_type(const RawAddress& peer_address,
+                                int msg) {
+  BTIF_TRACE_DEBUG("%s: change_context_type string: %d", __func__, msg);
+  tBTIF_CAP_RECONFIG data;
+  if (!btif_cap_initiator.Enabled()) {
+    LOG(WARNING) << __func__ << ": BTIF CAP Initiator is not enabled";
+    return false;
+  }
+
+  if (peer_address.IsEmpty()) {
+    LOG(WARNING) << __func__ << ": BTIF CAP Initiator, peer empty";
+    return false;
+  }
+  BtifCapPeer* peer = btif_cap_initiator.FindPeer(peer_address);
+  uint8_t cig_id;
+  CodecQosConfig codec_qos_cfg;
+  if (false/*Gaming tx && current context type is media*/) {
+    auto it = cig_id_.find(peer_address);
+    if (it == cig_id_.end() || it->second == INVALID_SET_ID) {
+       BTIF_TRACE_ERROR(
+           "%s: Cannot find peer id for peer_address=%s : ",
+           __func__, peer_address.ToString().c_str());
+    return false;
+    }
+    cig_id = it->second;
+    data.bd_addr = peer_address;
+    data.streams_info.stream_type.type = CONTENT_TYPE_MEDIA;
+    data.streams_info.reconf_type = bluetooth::bap::ucast::StreamReconfigType::CODEC_CONFIG;
+    data.streams_info.stream_type.direction = ASE_DIRECTION_SINK;
+    data.streams_info.codec_qos_config_pair.push_back(codec_qos_cfg);
+    select_best_codec_config(peer_address, MEDIA_CONTEXT, GMAP, &codec_qos_cfg.codec_config);
+    print_codec_parameters(codec_qos_cfg.codec_config);
+    peer->set_peer_media_codec_config(codec_qos_cfg.codec_config);
+  } else if (false/*Gaming tx and Rx && current context type is media*/) {
+    auto it = cig_id_.find(peer_address);
+    if (it == cig_id_.end() || it->second == INVALID_SET_ID) {
+       BTIF_TRACE_ERROR("%s: Cannot find peer id for peer_address=%s : ",
+                        __func__, peer_address.ToString().c_str());
+    return false;
+    }
+    cig_id = it->second + 1;
+    data.bd_addr = peer_address;
+    data.streams_info.stream_type.type = CONTENT_TYPE_MEDIA;
+    data.streams_info.reconf_type = bluetooth::bap::ucast::StreamReconfigType::CODEC_CONFIG;
+    data.streams_info.stream_type.direction = ASE_DIRECTION_SINK;
+    data.streams_info.codec_qos_config_pair.push_back(codec_qos_cfg);
+    select_best_codec_config(peer_address, MEDIA_CONTEXT, GMAP, &codec_qos_cfg.codec_config);
+    //select_best_qos_config();
+    peer->set_peer_media_qos_config(codec_qos_cfg.qos_config);
+  }
+  btif_transfer_context(btif_cap_handle_evt, BTIF_CAP_RECONFIG_REQ_EVT, (char*)&data,
+                        sizeof(tBTIF_CAP_RECONFIG), NULL);
+  return true;
+}
+
 static bt_status_t change_codec_config_cap_initiator(const RawAddress& peer_address,
                                                      char* msg) {
   BTIF_TRACE_DEBUG("%s: codec change string: %s", __func__, msg);
-
+  change_context_type(peer_address, CONTENT_TYPE_MEDIA);
   if (!btif_cap_initiator.Enabled()) {
     LOG(WARNING) << __func__ << ": BTIF CAP Initiator is not enabled";
     return BT_STATUS_NOT_READY;
@@ -2891,7 +2990,7 @@ static bt_status_t change_codec_config_cap_initiator(const RawAddress& peer_addr
   BtifCapPeer* peer = btif_cap_initiator.FindPeer(peer_address);
 
   CodecQosConfig codec_qos_cfg;
-  CodecConfig cfg = current_config;
+  CodecConfig cfg = current_media_config;
   if (!strcmp(msg, "48_1")) {
     cfg.sample_rate = CodecSampleRate::CODEC_SAMPLE_RATE_48000;
     UpdateFrameDuration(&cfg, static_cast<uint8_t>(CodecFrameDuration::FRAME_DUR_7_5));
@@ -2921,12 +3020,12 @@ static bt_status_t change_codec_config_cap_initiator(const RawAddress& peer_addr
     return BT_STATUS_FAIL;
   }
   print_codec_parameters(cfg);
-  peer->set_peer_codec_config(cfg);
+  peer->set_peer_media_codec_config(cfg);
   codec_qos_cfg.codec_config = cfg;
-  codec_qos_cfg.qos_config = peer->get_peer_qos_config();
+  codec_qos_cfg.qos_config = peer->get_peer_media_qos_config();
   tBTIF_CAP_RECONFIG data;
   data.bd_addr = peer_address;
-  data.streams_info.stream_type.type = 0x0004;
+  data.streams_info.stream_type.type = CONTENT_TYPE_MEDIA;
   data.streams_info.reconf_type = bluetooth::bap::ucast::StreamReconfigType::CODEC_CONFIG;
   data.streams_info.stream_type.direction = ASE_DIRECTION_SINK;
   data.streams_info.codec_qos_config_pair.push_back(codec_qos_cfg);
@@ -3160,57 +3259,6 @@ void btif_cap_disconnect(const RawAddress& peer_address, int context_type) {
   disconnect_cap_initiator(peer_address, context_type);
 }
 
-bool btif_cap_stream_ready(void) {
-  // Make sure the main adapter is enabled
-  /*if (btif_is_enabled() == 0) {
-    BTIF_TRACE_EVENT("%s: Main adapter is not enabled", __func__);
-    return false;
-  }*/
-
-  BtifCapPeer* peer = btif_cap_initiator_find_music_active_peer();
-  if (peer == nullptr) {
-    BTIF_TRACE_WARNING("%s: No music active peer found", __func__);
-    return false;
-  }
-
-  int state = peer->StateMachine().StateId();
-  LOG_INFO(LOG_TAG, "%s: Peer %s : state=%d, flags=%s", __func__,
-           peer->PeerAddress().ToString().c_str(), state,
-           peer->FlagsToString().c_str());
-  // check if we are remotely suspended or stop is pending
-  if (peer->CheckFlags(BtifCapPeer::kFlagRemoteSuspend |
-                       BtifCapPeer::kFlagPendingStop)) {
-    return false;
-  }
-
-  return (state == BtifCapStateMachine::kStateOpened);
-}
-
-//TODO : needs to be corrected.
-bool btif_cap_stream_started_ready(void) {
-  BtifCapPeer* peer = btif_cap_initiator_find_music_active_peer();
-  if (peer == nullptr) {
-    BTIF_TRACE_WARNING("%s: No music active peer found", __func__);
-    return false;
-  }
-
-  int state = peer->StateMachine().StateId();
-  bool ready = false;
-  if (peer->CheckFlags(BtifCapPeer::kFlagPendingLocalSuspend |
-                       BtifCapPeer::kFlagRemoteSuspend |
-                       BtifCapPeer::kFlagPendingStop)) {
-    // Disallow media task to start if we have pending actions
-    ready = false;
-  } else {
-    ready = (state == BtifCapStateMachine::kStateStarted);
-  }
-  LOG_INFO(LOG_TAG, "%s: Peer %s : state=%d flags=%s ready=%d", __func__,
-           peer->PeerAddress().ToString().c_str(), state,
-           peer->FlagsToString().c_str(), ready);
-
-  return ready;
-}
-
 static void btif_cap_initiator_dispatch_sm_event(const RawAddress& peer_address,
                                              btif_cap_sm_event_t event) {
   BtifCapEvent btif_cap_event(event, nullptr, 0);
@@ -3280,6 +3328,15 @@ void btif_cap_clear_remote_suspend_flag(void) {
   peer->ClearFlags(BtifCapPeer::kFlagRemoteSuspend);
 }
 
+bool FindPeerByCigId(uint8_t cig_id) {
+  for (auto it : cig_id_) {
+    if (it.second == cig_id) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
   BTIF_TRACE_DEBUG("%s: Peer %s ", __func__,
                    bd_addr.ToString().c_str());
@@ -3288,6 +3345,7 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
     BTIF_TRACE_WARNING("%s: peer is NULL", __func__);
   }
 
+  uint8_t set_size = 0;
   if (is_codec_changed)
     BTIF_TRACE_DEBUG("%s: config changed from apps", __func__);
   int context_type = peer->GetContextType();
@@ -3297,6 +3355,11 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
   memset(&cset_info, 0, sizeof(cset_info));
   cset_info = BTA_CsipGetCoordinatedSet(peer->SetId());
   BTIF_TRACE_DEBUG("%s: cset members size: %d", __func__, (uint8_t)(cset_info.size));
+  if (cset_info.size == 0) {
+    set_size = 1;
+  } else {
+    set_size = cset_info.size;
+  }
   CodecConfig codec_config_;
   CodecQosConfig codec_qos_config;
   QosConfig qos_configs;
@@ -3306,41 +3369,45 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
     memset(&codec_config_, 0, sizeof(codec_config_));
     select_best_codec_config(bd_addr, context_type, profile_type, &codec_config_);
     print_codec_parameters(codec_config_);
-    peer->set_peer_codec_config(codec_config_);
+    peer->set_peer_media_codec_config(codec_config_);
     codec_qos_config.codec_config = codec_config_;
 
 
-    BTIF_TRACE_DEBUG("%s: sample rate : %d, frame_durateion: %d, octets: %d, ", __func__, static_cast<uint16_t>(codec_config_.sample_rate),
-                        GetFrameDuration(&codec_config_), GetOctsPerFrame(&codec_config_));
+    BTIF_TRACE_DEBUG("%s: sample rate : %d, frame_durateion: %d, octets: %d, ",
+                      __func__, static_cast<uint16_t>(codec_config_.sample_rate),
+                      GetFrameDuration(&codec_config_), GetOctsPerFrame(&codec_config_));
     std::vector<QoSConfig> tmap_qos_config = get_qos_params_for_codec(BAP, MEDIA_LL_CONTEXT, codec_config_.sample_rate,
                                                                       GetFrameDuration(&codec_config_), GetOctsPerFrame(&codec_config_));
     BTIF_TRACE_DEBUG("%s: tmap qos size %d", __func__, (uint8_t)tmap_qos_config.size());
     //TODO: fill cig id and cis count from
     //Currently it is a single size vector
     for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
-        uint32_t sdu_interval = tmap_qos_config[j].sdu_int_micro_secs;
+      uint32_t sdu_interval = tmap_qos_config[j].sdu_int_micro_secs;
       codec_qos_config.qos_config.cig_config = {
-                                           .cig_id = peer->SetId(),
-                                           .cis_count = 2,//static_cast<uint8_t>((cset_info.set_members).size()),
-                                           .packing = 0x01, // interleaved
-                                           .framing =  tmap_qos_config[j].framing, // unframed
-                                           .max_tport_latency_m_to_s =  tmap_qos_config[j].max_trans_lat,
-                                           .max_tport_latency_s_to_m = tmap_qos_config[j].max_trans_lat,
-                                           .sdu_interval_m_to_s = {static_cast<uint8_t>(sdu_interval & 0xFF),
-                                                        static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
-                                                        static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)},
-                                           .sdu_interval_s_to_m = {static_cast<uint8_t>(sdu_interval & 0xFF),
-                                                        static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
-                                                        static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)}
-                                         };
-      BTIF_TRACE_DEBUG("%s: framing: %d, transport latency: %d sdu_interval: %d", __func__, tmap_qos_config[j].framing,
-                        tmap_qos_config[j].max_trans_lat, tmap_qos_config[j].sdu_int_micro_secs);
-      BTIF_TRACE_DEBUG("%s CIG: packing: %d, transport latency m to s: %d transport latency s to m: %d", __func__, codec_qos_config.qos_config.cig_config.packing,
-                        codec_qos_config.qos_config.cig_config.max_tport_latency_m_to_s, codec_qos_config.qos_config.cig_config.max_tport_latency_s_to_m);
+                        .cig_id = peer->SetId(),
+                        .cis_count = set_size,
+                        .packing = 0x01, // interleaved
+                        .framing =  tmap_qos_config[j].framing, // unframed
+                        .max_tport_latency_m_to_s =  tmap_qos_config[j].max_trans_lat,
+                        .max_tport_latency_s_to_m = tmap_qos_config[j].max_trans_lat,
+                        .sdu_interval_m_to_s = {static_cast<uint8_t>(sdu_interval & 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)},
+                        .sdu_interval_s_to_m = {static_cast<uint8_t>(sdu_interval & 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)}
+                        };
+      BTIF_TRACE_DEBUG("%s: framing: %d, transport latency: %d sdu_interval: %d", __func__,
+                        tmap_qos_config[j].framing, tmap_qos_config[j].max_trans_lat,
+                        tmap_qos_config[j].sdu_int_micro_secs);
+      BTIF_TRACE_DEBUG("%s CIG: packing: %d, transport latency m to s: %d transport latency s to m: %d",
+                        __func__, codec_qos_config.qos_config.cig_config.packing, 
+                        codec_qos_config.qos_config.cig_config.max_tport_latency_m_to_s,
+                        codec_qos_config.qos_config.cig_config.max_tport_latency_s_to_m);
       BTIF_TRACE_DEBUG("%s: Filled CIG config ", __func__);
     }
 
-    for (uint8_t i = 0; i < (uint8_t)(cset_info.size); i++) {
+    for (uint8_t i = 0; i < set_size; i++) {
       //Currently it is a single size vector
       for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
         //currently we are making peer id as cis id and
@@ -3361,22 +3428,115 @@ bool SelectCodecConfig(const RawAddress& bd_addr, bool is_codec_changed) {
     for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
         uint32_t presen_delay = tmap_qos_config[j].presentation_delay;
         codec_qos_config.qos_config.ascs_config = {
-                                         .cig_id = peer->SetId(),
-                                         .cis_id = peer->PeerId(),
-                                         .target_latency = 0x03,//Target higher reliability
-                                         .bi_directional = false,
-                                         .presentation_delay = {static_cast<uint8_t>(presen_delay & 0xFF),
-                                                        static_cast<uint8_t>((presen_delay >> 8)& 0xFF),
-                                                        static_cast<uint8_t>((presen_delay >> 16)& 0xFF)},
-                                         .acquisition_delay = {0x00}
-                                        };
+                        .cig_id = peer->SetId(),
+                        .cis_id = peer->PeerId(),
+                        .target_latency = 0x03,//Target higher reliability
+                        .bi_directional = false,
+                        .presentation_delay = {static_cast<uint8_t>(presen_delay & 0xFF),
+                                               static_cast<uint8_t>((presen_delay >> 8)& 0xFF),
+                                               static_cast<uint8_t>((presen_delay >> 16)& 0xFF)},
+                        .acquisition_delay = {0x00}
+                        };
       BTIF_TRACE_DEBUG("%s: presentation delay = %d", __func__, presen_delay);
       BTIF_TRACE_DEBUG("%s: Filled ASCS config", __func__);
     }
     //codec_qos_config.qos_config = qos_configs;
-    peer->set_peer_qos_config(codec_qos_config.qos_config);
+    peer->set_peer_media_qos_config(codec_qos_config.qos_config);
     print_qos_parameters(codec_qos_config.qos_config);
-    peer->set_peer_codec_qos_config(codec_qos_config);
+    peer->set_peer_media_codec_qos_config(codec_qos_config);
+    if (false) {//fill voice config if GMAP is supported
+      memset(&codec_config_, 0, sizeof(codec_config_));
+      memset(&codec_qos_config, 0, sizeof(codec_qos_config));
+      select_best_codec_config(bd_addr, VOICE_CONTEXT, GMAP, &codec_config_);
+      print_codec_parameters(codec_config_);
+      peer->set_peer_media_codec_config(codec_config_);
+      codec_qos_config.codec_config = codec_config_;
+
+      //Find next available CIG ID to use
+      uint8_t CigId;
+      for (CigId = kCigIdMin; CigId < kCigIdMax; CigId++) {
+        if (!FindPeerByCigId(CigId)) break;
+      }
+      if (CigId == kCigIdMax) {
+        BTIF_TRACE_ERROR(
+            "%s: cannot allocate unique CIG ID=%s : ",
+            __PRETTY_FUNCTION__, bd_addr.ToString().c_str());
+        return kCigIdMax;
+      }
+      cig_id_.insert(std::make_pair(bd_addr, CigId));
+
+      BTIF_TRACE_DEBUG("%s: sample rate : %d, frame_durateion: %d, octets: %d, ", __func__,
+                       static_cast<uint16_t>(codec_config_.sample_rate),
+                       GetFrameDuration(&codec_config_), GetOctsPerFrame(&codec_config_));
+      std::vector<QoSConfig> tmap_qos_config = get_qos_params_for_codec(GMAP, VOICE_CONTEXT, codec_config_.sample_rate,
+                                                                        GetFrameDuration(&codec_config_), GetOctsPerFrame(&codec_config_));
+      BTIF_TRACE_DEBUG("%s: tmap qos size %d", __func__, (uint8_t)tmap_qos_config.size());
+      //TODO: fill cig id and cis count from
+      //Currently it is a single size vector
+      for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
+        uint32_t sdu_interval = tmap_qos_config[j].sdu_int_micro_secs;
+        codec_qos_config.qos_config.cig_config = {
+                        .cig_id = CigId,
+                        .cis_count = set_size,
+                        .packing = 0x01, // interleaved
+                        .framing =  tmap_qos_config[j].framing, // unframed
+                        .max_tport_latency_m_to_s =  tmap_qos_config[j].max_trans_lat,
+                        .max_tport_latency_s_to_m = tmap_qos_config[j].max_trans_lat,
+                        .sdu_interval_m_to_s = {static_cast<uint8_t>(sdu_interval & 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)},
+                        .sdu_interval_s_to_m = {static_cast<uint8_t>(sdu_interval & 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 8)& 0xFF),
+                                                static_cast<uint8_t>((sdu_interval >> 16)& 0xFF)}
+                        };
+        BTIF_TRACE_DEBUG("%s: framing: %d, transport latency: %d sdu_interval: %d", __func__,
+                          tmap_qos_config[j].framing, tmap_qos_config[j].max_trans_lat,
+                          tmap_qos_config[j].sdu_int_micro_secs);
+        BTIF_TRACE_DEBUG("%s CIG: packing: %d, transport latency m to s: %d transport latency s to m: %d",
+                          __func__, codec_qos_config.qos_config.cig_config.packing,
+                          codec_qos_config.qos_config.cig_config.max_tport_latency_m_to_s,
+                          codec_qos_config.qos_config.cig_config.max_tport_latency_s_to_m);
+        BTIF_TRACE_DEBUG("%s: Filled CIG config ", __func__);
+      }
+
+      for (uint8_t i = 0; i < set_size; i++) {
+        //Currently it is a single size vector
+        for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
+          //currently we are making peer id as cis id and
+          memset(&cis_config, 0, sizeof(cis_config));
+          cis_config.cis_id = i;//TODO:
+          cis_config.max_sdu_m_to_s = tmap_qos_config[j].max_sdu_size;
+          cis_config.max_sdu_s_to_m = 0;
+          cis_config.phy_m_to_s = 0x02;//2mbps
+          cis_config.phy_s_to_m = 0x02;
+          cis_config.rtn_m_to_s = tmap_qos_config[j].retrans_num;
+          cis_config.rtn_s_to_m = tmap_qos_config[j].retrans_num;
+        }
+        codec_qos_config.qos_config.cis_configs.push_back(cis_config);
+        BTIF_TRACE_DEBUG("%s: Filled CIS config for %d", __func__, i);
+      }
+
+      //making cig id as setId TODO: later if setId is invalid ?
+      for (uint8_t j = 0; j < (uint8_t)tmap_qos_config.size(); j++) {
+          uint32_t presen_delay = tmap_qos_config[j].presentation_delay;
+          codec_qos_config.qos_config.ascs_config = {
+                                .cig_id = CigId,
+                                .cis_id = peer->PeerId(),
+                                .target_latency = 0x01,
+                                .bi_directional = true,
+                                .presentation_delay = {static_cast<uint8_t>(presen_delay & 0xFF),
+                                                       static_cast<uint8_t>((presen_delay >> 8)& 0xFF),
+                                                       static_cast<uint8_t>((presen_delay >> 16)& 0xFF)},
+                                .acquisition_delay = {0x00}
+                                };
+        BTIF_TRACE_DEBUG("%s: presentation delay = %d", __func__, presen_delay);
+        BTIF_TRACE_DEBUG("%s: Filled ASCS config", __func__);
+      }
+      //codec_qos_config.qos_config = qos_configs;
+      peer->set_peer_voice_qos_config(codec_qos_config.qos_config);
+      print_qos_parameters(codec_qos_config.qos_config);
+      peer->set_peer_voice_codec_qos_config(codec_qos_config);
+    }
     return true;
   } else {
     return false;
@@ -3587,9 +3747,9 @@ bool btif_cap_is_active() {
 }
 
 uint16_t btif_cap_get_sample_rate() {
-  if (current_config.sample_rate != CodecSampleRate::CODEC_SAMPLE_RATE_NONE) {
-    BTIF_TRACE_DEBUG("[CAP]:%s: sample_rate = %d",__func__, current_config.sample_rate);
-    return static_cast<uint16_t>(current_config.sample_rate);
+  if (current_media_config.sample_rate != CodecSampleRate::CODEC_SAMPLE_RATE_NONE) {
+    BTIF_TRACE_DEBUG("[CAP]:%s: sample_rate = %d",__func__, current_media_config.sample_rate);
+    return static_cast<uint16_t>(current_media_config.sample_rate);
   } else {
     BTIF_TRACE_DEBUG("[CAP]:%s: default sample_rate = %d",__func__, default_config.sample_rate);
     return static_cast<uint16_t>(default_config.sample_rate);
@@ -3597,9 +3757,9 @@ uint16_t btif_cap_get_sample_rate() {
 }
 
 uint8_t btif_cap_get_ch_mode() {
-  if (current_config.channel_mode != CodecChannelMode::CODEC_CHANNEL_MODE_NONE) {
-    BTIF_TRACE_DEBUG("[CAP]:%s: channel mode = %d",__func__, current_config.channel_mode);
-    return static_cast<uint8_t>(current_config.channel_mode);
+  if (current_media_config.channel_mode != CodecChannelMode::CODEC_CHANNEL_MODE_NONE) {
+    BTIF_TRACE_DEBUG("[CAP]:%s: channel mode = %d",__func__, current_media_config.channel_mode);
+    return static_cast<uint8_t>(current_media_config.channel_mode);
   } else {
     BTIF_TRACE_DEBUG("[CAP]:%s: channel mode = %d",__func__, default_config.channel_mode);
     return static_cast<uint8_t>(default_config.channel_mode);
@@ -3609,7 +3769,7 @@ uint8_t btif_cap_get_ch_mode() {
 uint32_t btif_cap_get_bitrate() {
     //based on bitrate set (100(80kbps), 120 (96kbps), 155 (128kbps))
     uint32_t bitrate = 0;
-    switch (static_cast<int>(GetOctsPerFrame(&current_config))) {
+    switch (static_cast<int>(GetOctsPerFrame(&current_media_config))) {
         case 40:
           bitrate = 32000;
           break;
@@ -3639,15 +3799,15 @@ uint32_t btif_cap_get_bitrate() {
 
 uint32_t btif_cap_get_octets() {
     uint32_t octets = 0;
-    //UpdateOctsPerFrame(&current_config, 155);
-    octets = GetOctsPerFrame(&current_config);
+    //UpdateOctsPerFrame(&current_media_config, 155);
+    octets = GetOctsPerFrame(&current_media_config);
     BTIF_TRACE_DEBUG("[CAP]%s: octets = %d",__func__,octets);
     return octets;
 }
 
 uint16_t btif_cap_get_framelength() {
   uint16_t frame_duration;
-  switch (GetFrameDuration(&current_config)) {
+  switch (GetFrameDuration(&current_media_config)) {
       case 0:
         frame_duration = 7500; //7.5msec
         break;
@@ -3663,9 +3823,9 @@ uint16_t btif_cap_get_framelength() {
 
 uint8_t btif_cap_get_ch_count() {//update channel mode based on device connection
     uint8_t ch_mode = 0;
-    if (current_config.channel_mode == CodecChannelMode::CODEC_CHANNEL_MODE_STEREO) {
+    if (current_media_config.channel_mode == CodecChannelMode::CODEC_CHANNEL_MODE_STEREO) {
       ch_mode = 0x02;
-    } else if (current_config.channel_mode == CodecChannelMode::CODEC_CHANNEL_MODE_MONO) {
+    } else if (current_media_config.channel_mode == CodecChannelMode::CODEC_CHANNEL_MODE_MONO) {
       ch_mode = 0x01;
     }
     BTIF_TRACE_DEBUG("[CAP]%s: channel count = %d",__func__,ch_mode);
