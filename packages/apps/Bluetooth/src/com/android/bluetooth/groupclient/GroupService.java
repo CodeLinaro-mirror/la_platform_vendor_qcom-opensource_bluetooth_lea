@@ -895,7 +895,7 @@ public class GroupService extends ProfileService {
         }
 
         // Give callback to adapterservice to initiate bonding if required
-        mAdapterService.processSetMember(setId, device);
+        mAdapterService.processGroupMember(setId, device);
 
         // Give callback to the application that started Set Discovery
         GroupAppMap.GroupClientApp app = mAppMap.getById(mCurrentSetDisc.mAppId);

@@ -1264,7 +1264,7 @@ public class BCService extends ProfileService {
             return isLockAvail;
         }
         //*_CSIP
-        isLockAvail = mAdapterService.isCsipLockSupport(device);
+        isLockAvail = mAdapterService.isGroupExclAccessSupport(device);
         //_CSIP*/
 
 
