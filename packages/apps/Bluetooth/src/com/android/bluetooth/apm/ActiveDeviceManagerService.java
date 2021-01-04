@@ -224,6 +224,30 @@ public class ActiveDeviceManagerService {
         return true;
     }
 
+    public boolean enableGaming(BluetoothDevice device) {
+        Log.d(TAG, "enableGaming");
+        synchronized(sm[AudioType.MEDIA]) {
+            sm[AudioType.MEDIA].mSHOQueue.device = device;
+            sm[AudioType.MEDIA].mSHOQueue.isBroadcast = false;
+            sm[AudioType.MEDIA].mSHOQueue.isGamingMode = true;
+            sm[AudioType.MEDIA].mSHOQueue.PlayReq = false;
+        }
+        sm[AudioType.MEDIA].sendMessage(Event.SET_ACTIVE);
+        return true;
+    }
+
+    public boolean disableGaming(BluetoothDevice device) {
+        Log.d(TAG, "disableGaming");
+        synchronized(sm[AudioType.MEDIA]) {
+            sm[AudioType.MEDIA].mSHOQueue.isGamingMode = false;
+            sm[AudioType.MEDIA].mSHOQueue.PlayReq = false;
+        }
+        if (sm[AudioType.MEDIA].mState == sm[AudioType.MEDIA].mGamingMode) {
+            sm[AudioType.MEDIA].sendMessage(Event.REMOVE_DEVICE);
+        }
+        return true;
+    }
+
     private void broadcastActiveDeviceChange(BluetoothDevice device, int mAudioType) {
         if (DBG) {
             Log.d(TAG, "broadcastActiveDeviceChange(" + device + ")");
@@ -297,12 +321,14 @@ public class ActiveDeviceManagerService {
         static final int  ACTIVE = 2;
         static final int  DEACTIVATING = 3;
         static final int  BROADCAST_ACTIVE = 4;
+        static final int  GAMING_ACTIVE = 5;
 
         private Idle mIdle;
         private Activating mActivating;
         private Active mActive;
         private Deactivating mDeactivating;
         private Broadcasting mBroadcasting;
+        private Gaming mGamingMode;
 
         private DeviceProfileCombo Current;
         private DeviceProfileCombo Target;
@@ -328,6 +354,7 @@ public class ActiveDeviceManagerService {
             mActive = new Active();
             mDeactivating = new Deactivating();
             mBroadcasting = new Broadcasting();
+            mGamingMode = new Gaming();
 
             Current = new DeviceProfileCombo();
             Target = new DeviceProfileCombo();
@@ -339,6 +366,7 @@ public class ActiveDeviceManagerService {
             addState(mActive);
             addState(mDeactivating);
             addState(mBroadcasting);
+            addState(mGamingMode);
 
             mAudioType = audioType;
             if(mAudioType == AudioType.MEDIA)
@@ -404,6 +432,11 @@ public class ActiveDeviceManagerService {
                     StreamAudioService streamAudioService = StreamAudioService.getStreamAudioService();
                     ret = streamAudioService.setActiveDevice(device, profile, false);
                     break;
+                case ApmConst.AudioProfiles.BAP_GMAP:
+                    /*Send Gaming signal to CAP*/
+                    ret = SHO_SUCCESS;
+                    break;
+
                 case ApmConst.AudioProfiles.BROADCAST_LE:
                     //ret = SHO_SUCCESS;//broadcastService.setActiveDevice();
                     BapBroadcastService bapBroadcastService = BapBroadcastService.getBapBroadcastService();
@@ -507,28 +540,37 @@ public class ActiveDeviceManagerService {
                     Target.Profile = dpm.getProfile(Target.Device, ApmConst.AudioFeatures.BROADCAST_AUDIO);
                     mSHOQueue.device = Current.Device;
                     mSHOQueue.isUIReq = false;
-                }
-                else {
+                } else if (mTargetSHO.isGamingMode) {
+                    /*Only single profile supports gaming Mode*/
+                    Target.Profile = ApmConst.AudioProfiles.BAP_GMAP;
+                } else {
                     Target.Profile = dpm.getProfile(Target.Device, mAudioType);
                 }
 
                 if(Target.Profile == ApmConst.AudioProfiles.BAP_CALL ||
-                        Target.Profile == ApmConst.AudioProfiles.BAP_MEDIA) {
+                        Target.Profile == ApmConst.AudioProfiles.BAP_MEDIA ||
+                        Target.Profile == ApmConst.AudioProfiles.BAP_GMAP) {
                     StreamAudioService streamAudioService = StreamAudioService.getStreamAudioService();
                     Target.Device = streamAudioService.getDeviceGroup(Target.Device);
                 }
 
                 if(Target.Device.equals(Current.Device) && Target.Profile == Current.Profile){
-                    transitionTo(mActive);
+                    transitionTo(mPrevState);
                     updatePending = false;
                     return;
                 }
 
-                if(Current.Device == null || Target.Profile == Current.Profile) {
+                if(Current.Device == null || isSameProfile(Current.Profile, Target.Profile, mAudioType)) {
                     /* Single Step SHO*/
                     ret = startSho(Target.Device, Target.Profile);
                     if(SHO_SUCCESS == ret) {
-                        transitionTo(mTargetSHO.isBroadcast ? mBroadcasting : mActive);
+                        if(mTargetSHO.isBroadcast) {
+                            transitionTo(mBroadcasting);
+                        } else if (mTargetSHO.isGamingMode) {
+                            transitionTo(mGamingMode);
+                        } else {
+                            transitionTo(mActive);
+                        }
                         Current.Device = Target.Device;
                         Current.absoluteDevice = Target.absoluteDevice;
                         Current.Profile = Target.Profile;
@@ -575,7 +617,13 @@ public class ActiveDeviceManagerService {
                             Current.Device = Target.Device;
                             Current.absoluteDevice = Target.absoluteDevice;
                             Current.Profile = Target.Profile;
-                            transitionTo(mTargetSHO.isBroadcast ? mBroadcasting : mActive);
+                            if(mTargetSHO.isBroadcast) {
+                                transitionTo(mBroadcasting);
+                            } else if (mTargetSHO.isGamingMode) {
+                                transitionTo(mGamingMode);
+                            } else {
+                                transitionTo(mActive);
+                            }
                         } else if(ALREADY_ACTIVE == ret) {
                             transitionTo(mActive);
                         }
@@ -605,16 +653,21 @@ public class ActiveDeviceManagerService {
                     case Event.ACTIVE_DEVICE_CHANGE:
                         DeviceProfileCombo mDeviceProfileCombo = (DeviceProfileCombo)message.obj;
                         removeMessages(Event.ACTIVATE_TIMEOUT);
-                        if(Target.Device != null && Target.Device.equals(mDeviceProfileCombo.Device)) {
-                            Current.Device = mDeviceProfileCombo.Device;
+                        if (Target.Profile == ApmConst.AudioProfiles.BAP_GMAP
+                                    && Target.Profile == mDeviceProfileCombo.Profile) {
+                            Current.Device = Target.Device;
                             Current.Profile = Target.Profile;
-                            Current.absoluteDevice = Target.absoluteDevice;
-                            transitionTo(mActive);
+                            transitionTo(mGamingMode);
                         } else if (Target.Profile == ApmConst.AudioProfiles.BROADCAST_LE
                                     && Target.Profile == mDeviceProfileCombo.Profile) {
                             Current.Device = Target.Device;
                             Current.Profile = Target.Profile;
                             transitionTo(mBroadcasting);
+                        } else if(Target.Device != null && Target.Device.equals(mDeviceProfileCombo.Device)) {
+                            Current.Device = mDeviceProfileCombo.Device;
+                            Current.Profile = Target.Profile;
+                            Current.absoluteDevice = Target.absoluteDevice;
+                            transitionTo(mActive);
                         }
                         break;
 
@@ -632,7 +685,13 @@ public class ActiveDeviceManagerService {
                             Current.Device = Target.Device;
                             Current.absoluteDevice = Target.absoluteDevice;
                             Current.Profile = Target.Profile;
-                            transitionTo(mTargetSHO.isBroadcast ? mBroadcasting : mActive);
+                            if(mTargetSHO.isBroadcast) {
+                                transitionTo(mBroadcasting);
+                            } else if (mTargetSHO.isGamingMode) {
+                                transitionTo(mGamingMode);
+                            } else {
+                                transitionTo(mActive);
+                            }
                         } else if(SHO_PENDING == ret) {
                             Current.Device = Target.Device;
                             Current.absoluteDevice = Target.absoluteDevice;
@@ -796,6 +855,65 @@ public class ActiveDeviceManagerService {
             }
         }
 
+        class Gaming extends State {
+            int ret;
+            @Override
+            public void enter() {
+                synchronized (this) {
+                    mState = mGamingMode;
+                }
+                if(updatePending) {
+                    sendActiveDeviceGamingUpdate(Current);
+                }
+            }
+
+            @Override
+            public void exit() {
+            //2 update dependent profiles
+                mPrevState = mGamingMode;
+                mPrevActiveDevice = Current.Device;
+                VolumeManager mVolumeManager = VolumeManager.get();
+                mVolumeManager.saveVolume(mAudioType);
+            }
+
+            @Override
+            public boolean processMessage(Message message) {
+                log("Active: Process Message (" + mAudioType + "): "
+                        + messageWhatToString(message.what));
+
+                switch(message.what) {
+                    case Event.SET_ACTIVE:
+                        if(mSHOQueue.device == null) {
+                            Log.w(TAG, "Invalid request");
+                            break;
+                        }
+                        transitionTo(mActivating);
+                        break;
+
+                    case Event.ACTIVE_DEVICE_CHANGE:
+                        // might have to handle
+                        break;
+
+                    case Event.REMOVE_DEVICE:
+                        transitionTo(mDeactivating);
+                        break;
+
+                    case Event.DEVICE_REMOVED:
+                        //might have to handle
+                        break;
+
+                    case Event.STOP_SM:
+                        transitionTo(mDeactivating);
+                        enabled = false;
+                        break;
+
+                    default:
+                        return NOT_HANDLED;
+                }
+                return HANDLED;
+            }
+        }
+
         class Broadcasting extends State {
             int ret;
             @Override
@@ -891,6 +1009,28 @@ public class ActiveDeviceManagerService {
             updatePending = false;
         }
 
+        void sendActiveDeviceGamingUpdate(DeviceProfileCombo Current) {
+            apmNative.activeDeviceUpdate(Current.Device, Current.Profile, AudioType.MEDIA);
+
+            broadcastActiveDeviceChange (Current.absoluteDevice, AudioType.MEDIA);
+            ActiveDeviceManager mDeviceManager = AdapterService.getAdapterService().getActiveDeviceManager();
+            mDeviceManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.MEDIA_AUDIO);
+
+            //2 Update dependent profiles
+            VolumeManager mVolumeManager = VolumeManager.get();
+            mVolumeManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.MEDIA_AUDIO);
+
+            int deviceVolume = mVolumeManager.getActiveVolume(ApmConst.AudioFeatures.MEDIA_AUDIO);
+            if(mAudioManager != null) {
+                mAudioManager.handleBluetoothA2dpActiveDeviceChange(
+                        Current.Device, BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
+                        true, deviceVolume);
+
+                /*Add back channel call here*/
+            }
+            updatePending = false;
+        }
+
         void sendActiveDeviceVoiceUpdate(DeviceProfileCombo Current) {
             if(Current.Profile == ApmConst.AudioProfiles.HAP_BREDR) {
                 if(mPrevActiveDevice != null) {
@@ -907,6 +1047,27 @@ public class ActiveDeviceManagerService {
             mVolumeManager.onActiveDeviceChange(Current.Device, ApmConst.AudioFeatures.CALL_AUDIO);
             updatePending = false;
         }
+
+        boolean isSameProfile (int p1, int p2, int audioType) {
+            if(p1 == p2) {
+                return true;
+            }
+
+            if(audioType == AudioType.MEDIA) {
+                int leMediaMask = ApmConst.AudioProfiles.TMAP_MEDIA |
+                        ApmConst.AudioProfiles.BAP_MEDIA | ApmConst.AudioProfiles.BAP_GMAP;
+                if((leMediaMask & p1) > 0 && (leMediaMask & p2) > 0) {
+                    return true;
+                }
+            } else if(audioType == AudioType.VOICE) {
+                int leVoiceMask = ApmConst.AudioProfiles.TMAP_CALL | ApmConst.AudioProfiles.BAP_CALL;
+                if((leVoiceMask & p1) > 0 && (leVoiceMask & p2) > 0) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
 
     static class AudioType {
@@ -921,6 +1082,7 @@ public class ActiveDeviceManagerService {
         boolean PlayReq;
         boolean isRetry;
         boolean isBroadcast;
+        boolean isGamingMode;
         boolean isUIReq;
         boolean forceStopAudio;
 
@@ -929,6 +1091,7 @@ public class ActiveDeviceManagerService {
             PlayReq = src.PlayReq;
             isRetry = src.isRetry;
             isBroadcast = src.isBroadcast;
+            isGamingMode = src.isGamingMode;
             isUIReq = src.isUIReq;
             forceStopAudio = src.forceStopAudio;
         }
@@ -938,6 +1101,7 @@ public class ActiveDeviceManagerService {
             PlayReq = false;
             isRetry = false;
             isBroadcast = false;
+            isGamingMode = false;
             isUIReq = false;
             forceStopAudio = false;
         }

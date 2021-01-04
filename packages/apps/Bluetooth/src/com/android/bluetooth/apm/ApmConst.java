@@ -73,6 +73,7 @@ public class ApmConst {
         public static final int BROADCAST_LE    = 0x0800;
         public static final int TMAP_CALL       = 0x1000;
         public static final int BAP_CALL       =  0x2000;
+        public static final int BAP_GMAP       =  0x4000;
 
     }
 }
