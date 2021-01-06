@@ -51,7 +51,7 @@ import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.BluetoothGattService;
-import android.bluetooth.BluetoothScanOffloader;
+import android.bluetooth.BluetoothSyncHelper;
 import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.BleBroadcastSourceChannel;
 import android.bluetooth.BleBroadcastAudioScanAssistManager;

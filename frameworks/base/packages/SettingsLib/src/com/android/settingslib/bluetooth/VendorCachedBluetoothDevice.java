@@ -224,6 +224,10 @@ public class VendorCachedBluetoothDevice extends CachedBluetoothDevice {
             }
         }
         List<BleBroadcastSourceInfo> srcInfos = mScanAssistManager.getAllBroadcastSourceInformation();
+        if (srcInfos == null) {
+             Log.e(TAG, "getAllBleBroadcastreceiverStates: no src Info");
+             return null;
+        }
         for (int i=0; i<srcInfos.size(); i++) {
             BleBroadcastSourceInfo sI = srcInfos.get(i);
             mBleBroadcastReceiverStates.put((int)sI.getSourceId(), sI);

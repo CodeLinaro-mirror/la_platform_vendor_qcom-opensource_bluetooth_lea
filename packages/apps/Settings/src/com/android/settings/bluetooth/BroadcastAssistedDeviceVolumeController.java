@@ -40,7 +40,7 @@ import com.android.settingslib.bluetooth.CachedBluetoothDevice;
 import com.android.settingslib.bluetooth.LocalBluetoothManager;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
 import com.android.settingslib.bluetooth.VcpProfile;
-import com.android.settingslib.bluetooth.BassclientProfile;
+import com.android.settingslib.bluetooth.BCProfile;
 import com.android.settingslib.core.lifecycle.Lifecycle;
 import com.android.settingslib.core.lifecycle.LifecycleObserver;
 import com.android.settingslib.core.lifecycle.events.OnPause;
@@ -64,7 +64,7 @@ public class BroadcastAssistedDeviceVolumeController extends
     protected LocalBluetoothProfileManager mProfileManager;
     private LocalBluetoothManager mLocalBluetoothManager;
     private VcpProfile mVcpProfile = null;
-    private BassclientProfile mBassProfile = null;
+    private BCProfile mBassProfile = null;
     private boolean mIsVcpForBroadcastSupported = false;
     @VisibleForTesting
     AudioManager mAudioManager;
@@ -134,7 +134,7 @@ public class BroadcastAssistedDeviceVolumeController extends
         mLocalBluetoothManager = manager;
         mProfileManager = mLocalBluetoothManager.getProfileManager();
         mVcpProfile = mProfileManager.getVcpProfile();
-        mBassProfile = mProfileManager.getBassclientProfile();
+        mBassProfile = (BCProfile)mProfileManager.getBCProfile();
         mAudioManager = mContext.getSystemService(AudioManager.class);
     }
 

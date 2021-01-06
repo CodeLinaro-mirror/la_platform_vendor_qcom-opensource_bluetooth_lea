@@ -73,16 +73,15 @@ public class BroadcastSourceInfoHandler implements BluetoothEventManager.Handler
             Log.d(TAG, "Rcvd BroadcastSourceInfo index=" + sourceInfoIdx);
             Log.d(TAG, "Rcvd max num of source Info=" + maxNumOfsrcInfo);
             Log.d(TAG, "Rcvd BroadcastSourceInfo=" + sourceInfo);
-	    
             CachedBluetoothDevice cachedDevice = mDeviceManager.findDevice(device);
             VendorCachedBluetoothDevice vDevice =
             VendorCachedBluetoothDevice.getVendorCachedBluetoothDevice(cachedDevice, null);
             if (vDevice != null) {
-                vDevice.onBroadcastReceiverStateChanged(sourceInfo,		
-	                                 sourceInfoIdx, maxNumOfsrcInfo);
-				cachedDevice.dispatchAttributesChanged();
-	        } else {		
-	            Log.e(TAG, "No vCachedDevice created for this Device");
-	        }
+                vDevice.onBroadcastReceiverStateChanged(sourceInfo,
+                                     sourceInfoIdx, maxNumOfsrcInfo);
+                cachedDevice.dispatchAttributesChanged();
+            } else {
+                Log.e(TAG, "No vCachedDevice created for this Device");
+            }
         }
 };

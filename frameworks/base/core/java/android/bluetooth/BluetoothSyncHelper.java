@@ -31,7 +31,7 @@ import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.IBluetoothGatt;
 import android.bluetooth.IBluetoothManager;
 import android.bluetooth.IBleBroadcastAudioScanAssistCallback;
-import android.bluetooth.IBluetoothScanOffloader;
+import android.bluetooth.IBluetoothSyncHelper;
 import android.bluetooth.BluetoothAdapter.LeScanCallback;
 import android.os.Binder;
 import android.os.IBinder;
@@ -66,7 +66,7 @@ import java.util.IdentityHashMap;
  * BASS profile is connected with the given remote device before performing the operations using
  * {@link BleBroadcastAudioScanAssistManager} interface operations
  *
- * <p>BluetoothScanOffloader is a proxy object for controlling the Bluetooth Scan Offloader (BASS client)
+ * <p>BluetoothSyncHelper is a proxy object for controlling the Bluetooth Scan Offloader (BASS client)
  * Service via IPC.
  *
  * <p> Use {@link BluetoothAdapter#getProfileProxy} to get
@@ -74,7 +74,7 @@ import java.util.IdentityHashMap;
  * {@link BluetoothAdapter#closeProfileProxy} to close the service connection.
  *
  * <p> Use {@link BluetoothAdapter#getProfileProxy} to get
- * the BluetoothScanOffloader proxy object. Use
+ * the BluetoothSyncHelper proxy object. Use
  * {@link BluetoothAdapter#closeProfileProxy} to close the service connection.
  *
  * <b>Note:</b> Most of the methods here require
@@ -82,9 +82,9 @@ import java.util.IdentityHashMap;
  *
  * @hide
  */
-public final class BluetoothScanOffloader implements BluetoothProfile {
+public final class BluetoothSyncHelper implements BluetoothProfile {
 
-    private static final String TAG = "BluetoothScanOffloader";
+    private static final String TAG = "BluetoothSyncHelper";
     private static final boolean DBG = true;
 
     private BluetoothAdapter mBluetoothAdapter;
@@ -119,12 +119,12 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
             "android.bluetooth.bc.profile.action.CONNECTION_STATE_CHANGED";
 
 
-    private final BluetoothProfileConnector<IBluetoothScanOffloader> mProfileConnector =
+    private final BluetoothProfileConnector<IBluetoothSyncHelper> mProfileConnector =
             new BluetoothProfileConnector(this, BluetoothProfile.BC_PROFILE,
-                    "BluetoothScanOffloader", IBluetoothScanOffloader.class.getName()) {
+                    "BluetoothSyncHelper", IBluetoothSyncHelper.class.getName()) {
                 @Override
-                public IBluetoothScanOffloader getServiceInterface(IBinder service) {
-                    return IBluetoothScanOffloader.Stub.asInterface(Binder.allowBlocking(service));
+                public IBluetoothSyncHelper getServiceInterface(IBinder service) {
+                    return IBluetoothSyncHelper.Stub.asInterface(Binder.allowBlocking(service));
                 }
     };
 
@@ -133,19 +133,19 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
         mAppCallbackWrappers.clear();
     }
 
-    /*package*/ IBluetoothScanOffloader getService() {
+    /*package*/ IBluetoothSyncHelper getService() {
         return mProfileConnector.getService();
     }
 
-    static boolean isBassclientSupported() {
-        boolean isBassclientSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
-        log("BluetoothScanOffloader: isBassclientSupported returns " + isBassclientSupported);
-        return isBassclientSupported;
+    static boolean isSupported() {
+        boolean isSupported = SystemProperties.getBoolean("persist.vendor.service.bt.bc", true);
+        log("BluetoothSyncHelper: isSupported returns " + isSupported);
+        return isSupported;
     }
     /**
      * Create a BluetoothHeadset proxy object.
      */
-    /*package*/ BluetoothScanOffloader(Context context, ServiceListener listener) {
+    /*package*/ BluetoothSyncHelper(Context context, ServiceListener listener) {
         mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         mProfileConnector.connect(context, listener);
         BluetoothManager bluetoothManager = context.getSystemService(
@@ -170,7 +170,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     public BleBroadcastAudioScanAssistManager getBleBroadcastAudioScanAssistManager(
                                                   BluetoothDevice device,
                                                   BleBroadcastAudioScanAssistCallback callback) {
-        if (isBassclientSupported() == false) {
+        if (isSupported() == false) {
             Log.e(TAG, "Broadcast scan assistance not supported");
             return null;
         }
@@ -210,7 +210,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
      */
     public boolean connect(BluetoothDevice device) {
         log("connect(" + device + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled() && isValidDevice(device)) {
                 return service.connect(device);
@@ -250,7 +250,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
      */
     public boolean disconnect(BluetoothDevice device) {
         if (DBG) log("disconnect(" + device + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled() && isValidDevice(device)) {
                 return service.disconnect(device);
@@ -269,7 +269,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     @Override
     public @NonNull List<BluetoothDevice> getConnectedDevices() {
         log("getConnectedDevices()");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()) {
                 return service.getConnectedDevices();
@@ -289,7 +289,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     public @NonNull List<BluetoothDevice> getDevicesMatchingConnectionStates(
     @NonNull int[] states) {
         log("getDevicesMatchingStates()");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()) {
                 return service.getDevicesMatchingConnectionStates(states);
@@ -309,7 +309,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     public @BluetoothProfile.BtProfileState int getConnectionState(
     @NonNull BluetoothDevice device) {
         log("getState(" + device + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -337,7 +337,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     @RequiresPermission(Manifest.permission.BLUETOOTH)
     public int getConnectionPolicy(@NonNull BluetoothDevice device) {
         log("getConnectionPolicy(" + device + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -368,7 +368,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
     public boolean setConnectionPolicy(@NonNull BluetoothDevice device,
             int connectionPolicy) {
         if (DBG) log("setConnectionPolicy(" + device + ", " + connectionPolicy + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -476,7 +476,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
 
      boolean startScanOffload (BluetoothDevice device, boolean isGroupOp) {
         log("startScanOffload(" + device + ", isGroupOp: " + isGroupOp + ")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -492,7 +492,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
 
      boolean stopScanOffload (BluetoothDevice device, boolean isGroupOp) {
         log("stopScanOffload(" + device + ", isGroupOp: " + isGroupOp + ")" );
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -508,7 +508,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
 
      boolean searchforLeAudioBroadcasters (BluetoothDevice device) {
          log("searchforLeAudioBroadcasters(" + device + ")");
-         final IBluetoothScanOffloader service = getService();
+         final IBluetoothSyncHelper service = getService();
          try {
              if (service != null && isEnabled()
                      && isValidDevice(device)) {
@@ -525,7 +525,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
      @RequiresPermission(Manifest.permission.BLUETOOTH_ADMIN)
      boolean stopSearchforLeAudioBroadcasters(BluetoothDevice device) {
          log("stopSearchforLeAudioBroadcasters(" + device + ")");
-         final IBluetoothScanOffloader service = getService();
+         final IBluetoothSyncHelper service = getService();
          try {
              if (service != null && isEnabled()
                      && isValidDevice(device)) {
@@ -541,7 +541,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
 
      boolean selectBroadcastSource (BluetoothDevice device, ScanResult scanRes, boolean isGroupOp) {
         log("selectBroadcastSource(" + device + ": groupop" + isGroupOp +")");
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -560,7 +560,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
           Handler handler = new Handler(Looper.getMainLooper());
 
           IBleBroadcastAudioScanAssistCallback wrapped = wrap(appCallback, handler);
-          final IBluetoothScanOffloader service = getService();
+          final IBluetoothSyncHelper service = getService();
           try {
             if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -583,7 +583,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
          log("unregisterAppCallback: device" + device + "appCB:" + appCallback);
          // Remove callback after app was notifed.
 
-         final IBluetoothScanOffloader service = getService();
+         final IBluetoothSyncHelper service = getService();
          IBleBroadcastAudioScanAssistCallback cb = mAppCallbackWrappers.get(device);
          try {
             if (service != null && isEnabled()
@@ -607,7 +607,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
         log("addBroadcastSource  for :" + sinkDevice
             + "SourceInfo: " + srcInfo+ "isGroupOp: " + isGroupOp);
         boolean ret = false;
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                     && isValidDevice(sinkDevice)) {
@@ -632,7 +632,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
             log("updateBroadcastSource for :" + device +
                 "SourceInfo: " + srcInfo+ "isGroupOp: " + isGroupOp);
             boolean ret = false;
-            final IBluetoothScanOffloader service = getService();
+            final IBluetoothSyncHelper service = getService();
             try {
                 if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -658,7 +658,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
             log("setBroadcastCode for :" + device);
             log("SourceInfo: " + srcInfo+ "isGroupOp: " + isGroupOp);
             boolean ret = false;
-            final IBluetoothScanOffloader service = getService();
+            final IBluetoothSyncHelper service = getService();
             try {
                 if (service != null && isEnabled()
                     && isValidDevice(device)) {
@@ -682,7 +682,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
                                       ) {
             log("removeBroadcastSource for :" + device +
                 "SourceId: " + sourceId + "isGroupOp: " + isGroupOp);
-            final IBluetoothScanOffloader service = getService();
+            final IBluetoothSyncHelper service = getService();
             boolean ret = false;
             try {
                 if (service != null && isEnabled()
@@ -704,7 +704,7 @@ public final class BluetoothScanOffloader implements BluetoothProfile {
 
     List<BleBroadcastSourceInfo> getAllBroadcastSourceInformation (BluetoothDevice device) {
         log("GetAllBroadcastReceiverStates for :" + device);
-        final IBluetoothScanOffloader service = getService();
+        final IBluetoothSyncHelper service = getService();
         try {
             if (service != null && isEnabled()
                 && isValidDevice(device)) {

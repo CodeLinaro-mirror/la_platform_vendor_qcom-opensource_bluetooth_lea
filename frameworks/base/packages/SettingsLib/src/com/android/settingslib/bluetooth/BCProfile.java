@@ -21,7 +21,7 @@ package com.android.settingslib.bluetooth;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothScanOffloader;
+import android.bluetooth.BluetoothSyncHelper;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.util.Log;
@@ -45,7 +45,7 @@ public class BCProfile implements LocalBluetoothProfile {
 
     private Context mContext;
 
-    private BluetoothScanOffloader mService;
+    private BluetoothSyncHelper mService;
     private boolean mIsProfileReady;
 
     private final CachedBluetoothDeviceManager mDeviceManager;
@@ -62,7 +62,7 @@ public class BCProfile implements LocalBluetoothProfile {
 
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
             Log.d(TAG, "BassclientService connected");
-            mService = (BluetoothScanOffloader) proxy;
+            mService = (BluetoothSyncHelper) proxy;
             // We just bound to the service, so refresh the UI for any connected Bassclient devices.
             //List<BluetoothDevice> deviceList = mService.getConnectedDevices();
             mIsProfileReady=true;//BassService connected
@@ -275,7 +275,6 @@ public class BCProfile implements LocalBluetoothProfile {
         return isBCSupported;
     }
 
-    
     static public boolean isBASeeker(ParcelUuid[] uuids) {
        //always send true
        boolean isSeeker = SystemProperties.getBoolean("persist.vendor.service.bt.baseeker", false);;

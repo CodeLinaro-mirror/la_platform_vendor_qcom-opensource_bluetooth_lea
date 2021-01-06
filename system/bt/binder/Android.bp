@@ -2,7 +2,7 @@
 filegroup {
     name: "libbluetooth-binder-aidl-lea",
     srcs: [
-        "android/bluetooth/IBluetoothScanOffloader.aidl",
+        "android/bluetooth/IBluetoothSyncHelper.aidl",
         "android/bluetooth/IBleBroadcastAudioScanAssistCallback.aidl",
         "android/bluetooth/IBluetoothBroadcast.aidl",
         "android/bluetooth/IBluetoothVcp.aidl",

@@ -38,7 +38,7 @@ import android.bluetooth.le.ScanResult;
  *
  * @hide
  */
-interface IBluetoothScanOffloader {
+interface IBluetoothSyncHelper {
     // Public API
     boolean connect(in BluetoothDevice device);
     boolean disconnect(in BluetoothDevice device);

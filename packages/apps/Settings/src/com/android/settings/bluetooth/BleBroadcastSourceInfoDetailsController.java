@@ -580,9 +580,11 @@ public class BleBroadcastSourceInfoDetailsController extends BluetoothDetailsCon
             }
             mSourceAudioSyncSwitchPref.setEnabled(false);
             mSourceUpdateBcastCodePref.setEnabled(false);
-            //Disable 'remove source Info' if It is empty entry
+            //Disable 'remove and update source Info' if It is empty entry
+            mSourceUpdateSourceInfoPref.setButton1Enabled(false);
             mSourceUpdateSourceInfoPref.setButton2Enabled(false);
             mSourceAudioSyncStatusPref.setEnabled(false);
+			mIsValueChanged = false;
         } else {
             //enable the Input controls
             if (mPAsyncCtrlNeeded) {

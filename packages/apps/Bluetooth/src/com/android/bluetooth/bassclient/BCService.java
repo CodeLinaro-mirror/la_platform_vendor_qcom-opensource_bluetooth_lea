@@ -21,10 +21,10 @@ package com.android.bluetooth.bc;
 import android.app.ActivityManager;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
-import android.bluetooth.IBluetoothScanOffloader;
+import android.bluetooth.IBluetoothSyncHelper;
 import android.bluetooth.IBluetoothManager;
 import android.bluetooth.IBleBroadcastAudioScanAssistCallback;
-import android.bluetooth.BluetoothScanOffloader;
+import android.bluetooth.BluetoothSyncHelper;
 import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.BleBroadcastSourceChannel;
 import android.bluetooth.BleBroadcastAudioScanAssistManager;
@@ -277,7 +277,7 @@ public class BCService extends ProfileService {
 
      @Override
      protected IProfileServiceBinder initBinder() {
-         return new BluetoothScanOffloaderBinder(this);
+         return new BluetoothSyncHelperBinder(this);
      }
 
      //*_CSIP
@@ -1463,7 +1463,7 @@ public class BCService extends ProfileService {
      * Binder object: must be a static class or memory leak may occur
      */
     @VisibleForTesting
-    static class BluetoothScanOffloaderBinder extends IBluetoothScanOffloader.Stub
+    static class BluetoothSyncHelperBinder extends IBluetoothSyncHelper.Stub
             implements IProfileServiceBinder {
         private BCService mService;
 
@@ -1479,7 +1479,7 @@ public class BCService extends ProfileService {
             return null;
         }
 
-        BluetoothScanOffloaderBinder(BCService svc) {
+        BluetoothSyncHelperBinder(BCService svc) {
             mService = svc;
         }
 

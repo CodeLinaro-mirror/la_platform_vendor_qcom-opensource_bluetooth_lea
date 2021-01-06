@@ -41,7 +41,7 @@ import android.bluetooth.BluetoothProfile;
  */
 public class BluetoothDetailsAddSourceButtonController extends BluetoothDetailsController
                                     implements CachedBluetoothDevice.Callback {
-    private static final String KEY_ACTION_BUTTONS = "broadcast_assist_buttons";
+    private static final String KEY_ACTION_BUTTONS = "sync_helper_buttons";
     private static final String TAG = "BluetoothDetailsAddSourceButtonController";
     private boolean mIsConnected = false;
 

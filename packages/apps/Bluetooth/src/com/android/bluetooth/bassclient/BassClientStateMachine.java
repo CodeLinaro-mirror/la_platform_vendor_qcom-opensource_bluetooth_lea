@@ -70,7 +70,7 @@ import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanRecord;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.BluetoothGattService;
-import android.bluetooth.BluetoothScanOffloader;
+import android.bluetooth.BluetoothSyncHelper;
 import android.bluetooth.BleBroadcastSourceInfo;
 import android.bluetooth.BleBroadcastSourceChannel;
 import android.bluetooth.BleBroadcastAudioScanAssistManager;
@@ -221,7 +221,7 @@ final class BassClientStateMachine extends StateMachine {
 
     private static int num_of_recever_states = 0;
     private static int PIN_CODE_CMD_LEN = 18;
-    private final int BASS_MAX_BYTES = 50;
+    private final int BASS_MAX_BYTES = 100;
     private int mPendingOperation = -1;
     private byte mPendingSourceId = -1;
     public static byte INVALID_SRC_ID = -1;
@@ -923,6 +923,8 @@ final class BassClientStateMachine extends StateMachine {
                       mBluetoothGatt.disconnect();
                       mBluetoothGatt.close();
                       mBluetoothGatt = null;
+                      //force move to disconnected
+                      newState = BluetoothProfile.STATE_DISCONNECTED;
                    }
                }
            } else if (newState == BluetoothProfile.STATE_DISCONNECTED &&
@@ -2023,7 +2025,7 @@ final class BassClientStateMachine extends StateMachine {
              log("CONNECTED->CONNTECTED: Ignore");
             return;
          }
-         Intent intent = new Intent(BluetoothScanOffloader.ACTION_CONNECTION_STATE_CHANGED);
+         Intent intent = new Intent(BluetoothSyncHelper.ACTION_CONNECTION_STATE_CHANGED);
          intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, fromState);
          intent.putExtra(BluetoothProfile.EXTRA_STATE, toState);
          intent.putExtra(BluetoothDevice.EXTRA_DEVICE, device);
