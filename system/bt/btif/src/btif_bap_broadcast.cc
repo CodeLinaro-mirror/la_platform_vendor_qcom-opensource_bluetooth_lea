@@ -1116,6 +1116,11 @@ static void btif_bap_process_request(tA2DP_CTRL_CMD cmd) {
         status = A2DP_CTRL_ACK_SUCCESS;
         break;
       }
+      if (btif_bap_bms.FindConfiguredBms() == nullptr) {
+        BTIF_TRACE_DEBUG("%s: Broadcast is disabled",__func__);
+        status = A2DP_CTRL_ACK_DISCONNECT_IN_PROGRESS;
+        break;
+      }
       btif_bap_ba_dispatch_sm_event(BTIF_BAP_BROADCAST_START_STREAM_REQ_EVT, NULL, 0);
       event = BTIF_BAP_BROADCAST_START_STREAM_REQ_EVT;
       //broadcaster = btif_bap_bms.FindConfiguredBms();
