@@ -52,7 +52,7 @@ import com.android.bluetooth.cap.CapService;
 public class StreamAudioService extends ProfileService {
     private static final boolean DBG = true;
     private static final String TAG = "APM: StreamAudioService:";
-    public static final int LE_AUDIO_UNICAST = 25;
+    public static final int LE_AUDIO_UNICAST = 26;
 
     public static final String CoordinatedAudioServiceName = "com.android.bluetooth.cap.CapService";
     public static final int COORDINATED_AUDIO_UNICAST = CapService.CAP_AUDIO_UNICAST;

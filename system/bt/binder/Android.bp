@@ -5,7 +5,6 @@ filegroup {
         "android/bluetooth/IBluetoothSyncHelper.aidl",
         "android/bluetooth/IBleBroadcastAudioScanAssistCallback.aidl",
         "android/bluetooth/IBluetoothBroadcast.aidl",
-        "android/bluetooth/IBluetoothVcp.aidl",
     ],
 }
 
