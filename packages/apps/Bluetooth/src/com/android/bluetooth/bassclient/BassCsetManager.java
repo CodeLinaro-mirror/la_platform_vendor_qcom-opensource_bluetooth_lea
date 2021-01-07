@@ -63,7 +63,7 @@ import android.bluetooth.le.PeriodicAdvertisingReport;
 
 ///*_CSIP
 //CSET
-import android.bluetooth.BluetoothCsip;
+import android.bluetooth.BluetoothDeviceGroup;
 import com.android.bluetooth.csipclient.CsipService;
 //_CSIP*/
 
@@ -228,7 +228,7 @@ final class BassCsetManager extends StateMachine {
                     //if CSIP disconnected: start Connect Procedure (mostly hpns only at first time)
                     //if CSIP connected: start Lock Procedure
                     ///*_CSIP
-                    mSetCoordinator.setLockValue(mBCService.mCsipAppId, mSetId, null, BluetoothCsip.LOCK);
+                    mSetCoordinator.setLockValue(mBCService.mCsipAppId, mSetId, null, BluetoothDeviceGroup.ACCESS_GRANTED);
                     //_CSIP*/
                     transitionTo(mLocking);
 
@@ -243,7 +243,7 @@ final class BassCsetManager extends StateMachine {
                     int value = (int)message.arg1;
                     List<BluetoothDevice> devices = (List<BluetoothDevice>)message.obj;
                     Log.w(TAG, "Lock state changed:" + value);
-                    if (value == BluetoothCsip.LOCK) {
+                    if (value == BluetoothDeviceGroup.ACCESS_GRANTED) {
                         transitionTo(mLocked);
                     } else {
                         Log.w(TAG, "Idle: Lock failed to " + mSetId);
@@ -305,7 +305,7 @@ final class BassCsetManager extends StateMachine {
                      ///*_CSIP
                      int value = (int)message.arg1;
                      Log.w(TAG, "Lock state changed:" + value);
-                     if (value == BluetoothCsip.LOCK) {
+                     if (value == BluetoothDeviceGroup.ACCESS_GRANTED) {
                           List<BluetoothDevice> devices = (List<BluetoothDevice>)message.obj;
                          mMemberDevices = devices;
                          transitionTo(mLocked);
@@ -359,7 +359,7 @@ final class BassCsetManager extends StateMachine {
                     log("Unlocking from " + mDevice);
                     //trigger unlock procedure
                     ///*_CSIP
-                    mSetCoordinator.setLockValue(mBCService.mCsipAppId, mSetId, null, BluetoothCsip.UNLOCK);
+                    mSetCoordinator.setLockValue(mBCService.mCsipAppId, mSetId, null, BluetoothDeviceGroup.ACCESS_RELEASED);
                     transitionTo(mUnlocking);
                     //_CSIP*/
 
@@ -370,7 +370,7 @@ final class BassCsetManager extends StateMachine {
                     int value = (int)message.arg1;
                     List<BluetoothDevice> devices = (List<BluetoothDevice>)message.obj;
                     Log.w(TAG, "Lock state changed:" + value);
-                    if (value == BluetoothCsip.LOCK) {
+                    if (value == BluetoothDeviceGroup.ACCESS_GRANTED) {
                         transitionTo(mLocked);
                     } else {
                         Log.w(TAG, "Locking: Unlocked to " + mSetId);
@@ -527,7 +527,7 @@ final class BassCsetManager extends StateMachine {
                     ///*_CSIP
                     int value = (int)message.arg1;
                     Log.w(TAG, "Locking state changed:" + value);
-                    if (value == BluetoothCsip.UNLOCK) {
+                    if (value == BluetoothDeviceGroup.ACCESS_RELEASED) {
                          mMemberDevices = null;
                          transitionTo(mIdle);
                      } else {
