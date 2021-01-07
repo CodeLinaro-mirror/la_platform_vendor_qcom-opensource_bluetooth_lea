@@ -52,10 +52,10 @@ import android.os.IBinder;
 import android.os.ParcelUuid;
 import android.util.Log;
 import android.os.Message;
-import android.bluetooth.BluetoothCsipCallbacks;
+import android.bluetooth.BluetoothGroupCallback;
 import com.android.bluetooth.csipclient.CsipService;
-import android.bluetooth.CoordinatedSet;
-import android.bluetooth.BluetoothCsip;
+import android.bluetooth.DeviceGroup;
+import android.bluetooth.BluetoothDeviceGroup;
 import com.android.bluetooth.apm.ActiveDeviceManagerService;
 import com.android.bluetooth.apm.VolumeManager;
 import com.android.internal.util.State;
@@ -590,10 +590,10 @@ public class CapService extends ProfileService {
     public boolean IsLockSupportAvailable(BluetoothDevice device) {
         boolean isLockSupported = false;
         /*int setId = mSetCoordinator.getRemoteSetId(device, CAP_UUID);
-        CoordinatedSet set = mSetCoordinator.getCoordinatedSet(setId);
+        DeviceGroup set = mSetCoordinator.getDeviceGroup(setId);
         isLockSupported = set.mLockSupport;*/
         //isLockSupported = mAdapterService.isCsipLockSupport(device);
-        Log.d(TAG, "isLockSupportAvaible for:" + device + "returns " + isLockSupported);
+        Log.d(TAG, "Exclusive Access SupportAvaible for:" + device + "returns " + isLockSupported);
         return isLockSupported;
     }
 
@@ -1280,14 +1280,14 @@ public class CapService extends ProfileService {
         }
     }
 
-    private BluetoothCsipCallbacks mBluetoothCsipCallbacks = new BluetoothCsipCallbacks() {
-        public void onCsipAppRegistered(int status, int appId) {
-            Log.d(TAG, "onCsipAppRegistered, status: " + status + "appId: " + appId);
+    private BluetoothGroupCallback mBluetoothGroupCallback = new BluetoothGroupCallback() {
+        public void onGroupClientAppRegistered(int status, int appId) {
+            Log.d(TAG, "onGroupClientAppRegistered, status: " + status + "appId: " + appId);
             if (status == 0) {
                 mCsipManager.updateAppId(appId);
                 mIsCsipRegistered = true;
             } else {
-                Log.e(TAG, "Csip registeration failed, status:" + status);
+                Log.e(TAG, "DeviceGroup registeration failed, status:" + status);
             }
         }
 
@@ -1302,9 +1302,9 @@ public class CapService extends ProfileService {
             }
         }
 
-        public void onLockStatusChanged (int setId, int value, int status,
+        public void onExclusiveAccessChanged (int setId, int value, int status,
                                                    List<BluetoothDevice> devices) {
-            Log.d(TAG, "onLockStatusChanged: setId" + setId + devices + "status:" + status);
+            Log.d(TAG, "onExclusiveAccessChanged: setId" + setId + devices + "status:" + status);
 
             //notify the statemachine about CSIP Lock status
             switch (status) {
@@ -1343,7 +1343,7 @@ public class CapService extends ProfileService {
                             }
                         }
                     } else {
-                        Log.d(TAG, "Lock requested device is not present in list, release lock for all devices");
+                        Log.d(TAG, "Exclusive access requested device is not present in list, release access for all devices");
                         mCsipManager.setLock(setId, devices, mCsipManager.UNLOCK);
                     }
                 } break;
@@ -1455,15 +1455,15 @@ public class CapService extends ProfileService {
         int mCsipAppid;
 
         CsipManager() {
-            LOCK = BluetoothCsip.LOCK;
-            UNLOCK = BluetoothCsip.UNLOCK;
+            LOCK = BluetoothDeviceGroup.ACCESS_GRANTED;
+            UNLOCK = BluetoothDeviceGroup.ACCESS_RELEASED;
 
             registerCsip();
         }
 
-        CsipManager(BluetoothCsipCallbacks callbacks) {
-            LOCK = BluetoothCsip.LOCK;
-            UNLOCK = BluetoothCsip.UNLOCK;
+        CsipManager(BluetoothGroupCallback callbacks) {
+            LOCK = BluetoothDeviceGroup.ACCESS_GRANTED;
+            UNLOCK = BluetoothDeviceGroup.ACCESS_RELEASED;
 
             registerCsip(callbacks);
         }
@@ -1479,15 +1479,15 @@ public class CapService extends ProfileService {
         void registerCsip() {
             CsipService mCsipService = CsipService.getCsipService();
             if(mCsipService != null) {
-                Log.i(TAG, "mCsipService is not null, register");
-                mCsipService.registerCsipModule(mBluetoothCsipCallbacks);
+                Log.i(TAG, "mDeviceGroupService is not null, register");
+                mCsipService.registerCsipModule(mBluetoothGroupCallback);
             }
         }
 
-        void registerCsip(BluetoothCsipCallbacks callbacks) {
+        void registerCsip(BluetoothGroupCallback callbacks) {
             CsipService mCsipService = CsipService.getCsipService();
             if(mCsipService != null) {
-                Log.i(TAG, "mCsipService is not null, register " + callbacks);
+                Log.i(TAG, "mDeviceGroupService is not null, register " + callbacks);
                 mCsipService.registerCsipModule(callbacks);
             }
         }
@@ -1513,16 +1513,15 @@ public class CapService extends ProfileService {
             mCsipService.setLockValue(mCsipAppid, setId, devices, lockVal);
         }
 
-        CoordinatedSet getCsipSet(int setId) {
+        DeviceGroup getCsipSet(int setId) {
             CsipService mCsipService = CsipService.getCsipService();
             return mCsipService.getCoordinatedSet(setId);
         }
 
         List<BluetoothDevice> getSetMembers(int setId) {
-            CoordinatedSet set = getCsipSet(setId);
+            DeviceGroup set = getCsipSet(setId);
             if(set != null)
-                return set.getCoordinatedSetMembers();
-
+                return set.getDeviceGroupMembers();
             return null;
         }
 

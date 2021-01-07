@@ -265,13 +265,13 @@ final class CapStateMachine extends StateMachine {
                     //assuming disconneted state we are moving hence update CapDevice hash map
                     mCapService.handleCapDeviceStateChange(mDevice, BluetoothProfile.STATE_DISCONNECTED, mSetId);
                 } else if (mDeviceLocked) {
-                    Log.i(TAG, "UNLOCK device " + mDevice);
+                    Log.i(TAG, "Access RELEASED for device " + mDevice);
                     List<BluetoothDevice> members = new ArrayList<BluetoothDevice>();
                     members.add(mDevice);
                     mCapService.getCsipManager().setLock(mSetId, members, mCapService.getCsipManager().UNLOCK);
                     mDeviceLocked = false;
                 } else if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED) {
-                    Log.i(TAG, "Device is already UNLOCKED, Go for CSIP Disconnect " + mDevice);
+                    Log.i(TAG, "Device access is already RELEASED, Go for DeviceGroup Disconnect " + mDevice);
                     mCapService.getCsipManager().disconnectCsip(mDevice);
                 } else {
                     if (mBluetoothGatt != null && !mIsDeviceWhitelisted) {
@@ -319,14 +319,14 @@ final class CapStateMachine extends StateMachine {
                     mPreferredContext = (int)message.obj;
                     Log.i(TAG, "Connecting " + contextTypeToString(mCurrentContextType) + "to " + mDevice);
                     if (mCapService.IsLockSupportAvailable(mDevice)) {
-                        Log.d(TAG, "Lock support available, go for GATT connect");
+                        Log.d(TAG, "Exclusive Access support available, go for GATT connect");
                         //if lock support available then go for CSIP connect
                         mBluetoothGatt = mDevice.connectGatt(mCapService, false, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7);
                         sendMessageDelayed(GATT_CONNECTION_TIMEOUT, GATT_CONNECTION_TIMEOUT_MS);
                         transitionTo(mConnecting);
                         break;
                     } else {
-                        Log.d(TAG, "Lock support not available, go for GATT connect");
+                        Log.d(TAG, "Exclusive Access support not available, go for GATT connect");
                         mBluetoothGatt = mDevice.connectGatt(mCapService, false, mGattCallback, BluetoothDevice.TRANSPORT_LE, 7);
                         sendMessageDelayed(GATT_CONNECTION_TIMEOUT, GATT_CONNECTION_TIMEOUT_MS);
                         transitionTo(mConnecting);
@@ -388,7 +388,7 @@ final class CapStateMachine extends StateMachine {
                     removeMessages(CSIP_LOCK_RELEASE_TIMEOUT);
                     //disconnect CSIP
                     int value = (int)message.arg1;
-                    Log.d(TAG, "Lock state changed:" + value);
+                    Log.d(TAG, "Exclusive Access state changed:" + value);
                     if (value == mCapService.getCsipManager().UNLOCK) {
                         if (mCsipConnectionState == BluetoothProfile.STATE_CONNECTED) {
                            mCapService.getCsipManager().disconnectCsip(mDevice);
@@ -553,7 +553,7 @@ final class CapStateMachine extends StateMachine {
                         transitionTo(mDisconnected);
                     }
                     /*if (st == BluetoothProfile.STATE_CONNECTED) {
-                        Log.d(TAG, "GATT connected, go for CSIP connect");
+                        Log.d(TAG, "GATT connected, go for DeviceGroup connect");
                         mCapService.getCsipManager().connectCsip(mDevice);
                     } else if (st == BluetoothProfile.STATE_DISCONNECTED) {
                         Log.d(TAG, "GATT Disconnected");
@@ -580,7 +580,7 @@ final class CapStateMachine extends StateMachine {
                 case CSIP_CONNECTION_STATE_CHANGED: { 
                     int state = (int)message.obj;
                     if (state == BluetoothProfile.STATE_CONNECTED) {
-                        Log.e(TAG, "CSIP Connected to  " + mDevice);
+                        Log.e(TAG, "DeviceGroup Connected to  " + mDevice);
                         mCsipConnectionState = BluetoothProfile.STATE_CONNECTED;
                         mSetId = mCapService.getCsipManager().getCsipSetId(mDevice, null /*CAP_UUID*/); //TODO: UUID what to set ?
                         Iterator<BluetoothDevice> i = mCapService.getCsipManager().getSetMembers(mSetId).iterator();
@@ -597,7 +597,7 @@ final class CapStateMachine extends StateMachine {
                         mCsipLockRequested = true;
                         mCapService.getCsipManager().setLock(mSetId, members, mCapService.getCsipManager().LOCK);
                     } else {
-                        Log.e(TAG, "CSIP Connection failed to  " + mDevice);
+                        Log.e(TAG, "DeviceGroup Connection failed to  " + mDevice);
                         mCsipConnectionState = BluetoothProfile.STATE_DISCONNECTED;
                         mCsipLockRequested = false;
                         mDeviceLocked = false;
@@ -609,11 +609,11 @@ final class CapStateMachine extends StateMachine {
                 case CSIP_LOCK_STATUS_LOCKED: {
                     mCsipLockRequested = false;
                     int value = (int)message.arg1;
-                    Log.d(TAG, "Lock state changed:" + value);
+                    Log.d(TAG, "Exclusive Access state changed:" + value);
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
                     if ((mDeviceLocked && st == BluetoothProfile.STATE_CONNECTED)) {
-                        Log.w(TAG, "Device is already locked and CSIP is in connected state");
+                        Log.w(TAG, "Device access is already granted and DeviceGroup is in connected state");
                         break;
                     }
                     if (value == mCapService.getCsipManager().LOCK) {
@@ -626,7 +626,7 @@ final class CapStateMachine extends StateMachine {
                         }
                     } else {
                         mDeviceLocked = false;
-                        Log.w(TAG, "Lock failed to " + setId);
+                        Log.w(TAG, "Exclusive Access failed to " + setId);
                         transitionTo(mDisconnected);
                     }
                     break;
@@ -636,11 +636,11 @@ final class CapStateMachine extends StateMachine {
                     //check if requested lock is from this device
                     if (mCsipLockRequested) {
                         int value = (int)message.arg1;
-                        Log.d(TAG, "Lock state changed:" + value);
+                        Log.d(TAG, "Exclusive Access state changed:" + value);
                         int setId = (int)message.obj;
                         int st = mCapService.getCsipConnectionState(mDevice);
                         if (mDeviceLocked && st == BluetoothProfile.STATE_CONNECTED) {
-                            Log.w(TAG, "Device is already locked and CSIP is in connected state");
+                            Log.w(TAG, "Device access is already granted and DeviceGroup is in connected state");
                             break;
                         }
                         if (value == mCapService.getCsipManager().LOCK) {
@@ -653,13 +653,13 @@ final class CapStateMachine extends StateMachine {
                             }
                         } else {
                             mDeviceLocked = false;
-                            Log.w(TAG, "Lock failed to " + setId);
+                            Log.w(TAG, "Exclusive Access failed to " + setId);
                             transitionTo(mDisconnected);
                         }
                         mCsipLockRequested = false;
                     } else {
                         //lock is not requested from this device TODO: check if
-                        Log.d(TAG, "Lock is not requested from this device: " + mDevice);
+                        Log.d(TAG, "Exclusive Access is not requested from this device: " + mDevice);
                         mDeviceLocked = true;
                     }
                 }
@@ -667,7 +667,7 @@ final class CapStateMachine extends StateMachine {
 
                 case CSIP_LOCK_RELEASE_TIMEOUT:
                     //TODO: lock release individual ?
-                    Log.d(TAG, "Lock timeout to " + mDevice);
+                    Log.d(TAG, "Exclusive Access timeout to " + mDevice);
                     List<BluetoothDevice> set = new ArrayList<BluetoothDevice>();
                     set.add(mDevice);
                     mCapService.getCsipManager().setLock(mSetId, set, mCapService.getCsipManager().UNLOCK);
@@ -676,7 +676,7 @@ final class CapStateMachine extends StateMachine {
 
                 case CSIP_LOCK_STATUS_DENIED:
                     //lock denied fail connection
-                    Log.e(TAG, "CSIP Connection failed to  " + mDevice);
+                    Log.e(TAG, "DeviceGroup Connection failed to  " + mDevice);
                     mCsipLockRequested = false;
                     mDeviceLocked = false;
                     break;
@@ -933,7 +933,7 @@ final class CapStateMachine extends StateMachine {
                     int value = (int)message.arg1;
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
-                    Log.d(TAG, "Lock state changed:" + value);
+                    Log.d(TAG, "Exclusive Access state changed:" + value);
                     if (value == mCapService.getCsipManager().LOCK) {
                         mDeviceLocked = true;
                         if (IsDisconnectRequested) {
@@ -944,7 +944,7 @@ final class CapStateMachine extends StateMachine {
                             }
                             transitionTo(mDisconnecting);
                         } else if (IsReconfigRequested) {
-                            Log.w(TAG, "Reconfig requested lock");
+                            Log.w(TAG, "Reconfig requested Exclusive Access");
                             if (!mCapNativeInterface.ChangeCodecConfigPreference(mDevice, mReconfig)) { // this context Type is passed in disconnect api from APM
                                 Log.e(TAG, "reconfig error " + mDevice);
                                 break;
@@ -961,7 +961,7 @@ final class CapStateMachine extends StateMachine {
 
                 case CSIP_LOCK_RELEASE_TIMEOUT:
                     //lock release individual ?
-                    Log.d(TAG, "Lock timeout to " + mDevice);
+                    Log.d(TAG, "Exclusive Access timeout to " + mDevice);
                     List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
                     devices.add(mDevice);
                     mCapService.getCsipManager().setLock(mSetId, devices, mCapService.getCsipManager().UNLOCK);
@@ -981,7 +981,7 @@ final class CapStateMachine extends StateMachine {
                     //int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
                     if ((mDeviceLocked && st == BluetoothProfile.STATE_CONNECTED)) {
-                        Log.w(TAG, "Device is already locked and CSIP is in connected state");
+                        Log.w(TAG, "Device access is already granted and DeviceGroup is in connected state");
                         if (!mCapNativeInterface.ChangeCodecConfigPreference(mDevice, mReconfig)) {
                             Log.e(TAG, "reconfig error " + mDevice);
                             break;
@@ -1153,7 +1153,7 @@ final class CapStateMachine extends StateMachine {
                     int value = (int)message.arg1;
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
-                    Log.d(TAG, "Lock state changed:" + value);
+                    Log.d(TAG, "Exclusive Access state changed:" + value);
                     if (value == mCapService.getCsipManager().LOCK) {
                         mDeviceLocked = true;
                         if (IsDisconnectRequested) {
@@ -1164,7 +1164,7 @@ final class CapStateMachine extends StateMachine {
                             }
                             transitionTo(mDisconnecting);
                         } else if (IsReconfigRequested) {
-                            Log.w(TAG, "Reconfig requested lock");
+                            Log.w(TAG, "Reconfig requested Exclusive Access");
                             if (!mCapNativeInterface.ChangeCodecConfigPreference(mDevice, mReconfig)) { // this context Type is passed in disconnect api from APM
                                 Log.e(TAG, "reconfig error " + mDevice);
                                 break;
@@ -1181,7 +1181,7 @@ final class CapStateMachine extends StateMachine {
 
                 case CSIP_LOCK_RELEASE_TIMEOUT:
                     //lock release individual ?
-                    Log.d(TAG, "Lock timeout to " + mDevice);
+                    Log.d(TAG, "Exclusive Access timeout to " + mDevice);
                     List<BluetoothDevice> devices = new ArrayList<BluetoothDevice>();
                     devices.add(mDevice);
                     mCapService.getCsipManager().setLock(mSetId, devices, mCapService.getCsipManager().UNLOCK);
@@ -1201,7 +1201,7 @@ final class CapStateMachine extends StateMachine {
                     int setId = (int)message.obj;
                     int st = mCapService.getCsipConnectionState(mDevice);
                     if ((mDeviceLocked && st == BluetoothProfile.STATE_CONNECTED)) {
-                        Log.w(TAG, "Device is already locked and CSIP is in connected state");
+                        Log.w(TAG, "Device is already acquired and DeviceGroup is in connected state");
                         if (!mCapNativeInterface.ChangeCodecConfigPreference(mDevice, mReconfig)) {
                             Log.e(TAG, "reconfig error " + mDevice);
                             break;
