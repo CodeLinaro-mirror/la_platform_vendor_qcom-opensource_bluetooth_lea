@@ -810,6 +810,7 @@ public class CapService extends ProfileService {
             sm.doQuit();
             sm.cleanup();
             mStateMachines.remove(device);
+            mCapDevices.remove(device);
         }
     }
 
@@ -1053,7 +1054,12 @@ public class CapService extends ProfileService {
             Log.d(TAG, "setAbsoluteVolume for group addr, send abs vol to all members");
             byte[] addrByte = Utils.getByteAddress(grpAddr);
             int set_id = addrByte[5];
-            Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(set_id).iterator();
+            List<BluetoothDevice> members = mCsipManager.getSetMembers(set_id);
+            if (members == null) {
+                Log.d(TAG, "No set member found");
+                return;
+            }
+            Iterator<BluetoothDevice> i = members.iterator();
             if (i != null) {
               while (i.hasNext()) {
                 BluetoothDevice addr = i.next();
@@ -1078,7 +1084,12 @@ public class CapService extends ProfileService {
             Log.d(TAG, "setMute for group addr, send mute/unmute to all members");
             byte[] addrByte = Utils.getByteAddress(grpAddr);
             int set_id = addrByte[5];
-            Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(set_id).iterator();
+            List<BluetoothDevice> members = mCsipManager.getSetMembers(set_id);
+            if (members == null) {
+                Log.d(TAG, "No set member found");
+                return;
+            }
+            Iterator<BluetoothDevice> i = members.iterator();
             if (i != null) {
               while (i.hasNext()) {
                 BluetoothDevice addr = i.next();
@@ -1200,8 +1211,12 @@ public class CapService extends ProfileService {
       boolean isVcpPeerConnected = false;
       if (setid == INVALID_SET_ID)
           return isVcpPeerConnected;
-
-      Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+      List<BluetoothDevice> members = mCsipManager.getSetMembers(setid);
+      if (members == null) {
+          Log.d(TAG, "No set member found");
+          return isVcpPeerConnected;
+      }
+      Iterator<BluetoothDevice> i = members.iterator();
       if (i != null) {
           while (i.hasNext()) {
               BluetoothDevice addr = i.next();
@@ -1227,8 +1242,12 @@ public class CapService extends ProfileService {
     private void applyVolToOtherMembers(BluetoothDevice device, int setid, int volume) {
         if (setid == INVALID_SET_ID)
             return;
-
-        Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+        List<BluetoothDevice> members = mCsipManager.getSetMembers(setid);
+        if (members == null) {
+            Log.d(TAG, "No set member found");
+            return;
+        }
+        Iterator<BluetoothDevice> i = members.iterator();
         if (i != null) {
             while (i.hasNext()) {
                 BluetoothDevice addr = i.next();
@@ -1243,8 +1262,12 @@ public class CapService extends ProfileService {
     private void applyMuteStateToOtherMembers(BluetoothDevice device, int setid, boolean muteState) {
         if (setid == INVALID_SET_ID)
             return;
-
-        Iterator<BluetoothDevice> i = mCsipManager.getSetMembers(setid).iterator();
+        List<BluetoothDevice> members = mCsipManager.getSetMembers(setid);
+        if (members == null) {
+            Log.d(TAG, "No set member found");
+            return;
+        }
+        Iterator<BluetoothDevice> i = members.iterator();
         if (i != null) {
             while (i.hasNext()) {
                 BluetoothDevice addr = i.next();

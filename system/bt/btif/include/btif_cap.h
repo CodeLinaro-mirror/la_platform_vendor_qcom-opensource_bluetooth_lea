@@ -43,6 +43,7 @@ typedef uint8_t tBTIF_CAP_STATUS;
 
 #define BTA_CAP_MAX_EVT 26
 #define BTA_CAP_NUM_STRS 6
+#define BTA_CAP_NUM_CIGS 239
 #define CONTEXT_TYPE_UNKNOWN 0
 #define CONTEXT_TYPE_MUSIC 1
 #define CONTEXT_TYPE_VOICE 2
@@ -182,19 +183,7 @@ void btif_cap_stream_suspend(void);
  */
 void btif_cap_stream_start_offload(void);
 
-/**
- * Check whether ready to start the CAP stream.
- */
-bool btif_cap_stream_ready(void);
-
 bool btif_cap_check_if_requested_devices_stopped(void);
-
-
-/**
- * Check whether the CAP stream is in started state and ready
- * for media start.
- */
-bool btif_cap_stream_started_ready(void);
 
 /**
  * Check whether there is a connected peer (either Source or Sink)
