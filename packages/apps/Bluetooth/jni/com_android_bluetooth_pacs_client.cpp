@@ -375,7 +375,7 @@ static JNINativeMethod sMethods[] = {
 
 int register_com_android_bluetooth_pacs_client(JNIEnv* env) {
   return jniRegisterNativeMethods(
-      env, "com/android/bluetooth/pacsclient/PacsClientNativeInterface",
+      env, "com/android/bluetooth/pc/PacsClientNativeInterface",
       sMethods, NELEM(sMethods));
 }
 }  // namespace android

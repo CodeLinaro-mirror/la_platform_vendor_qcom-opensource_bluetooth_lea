@@ -19,7 +19,7 @@
  * limitations under the License.
  */
 
-package com.android.bluetooth.pacsclient;
+package com.android.bluetooth.pc;
 
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothCodecConfig;

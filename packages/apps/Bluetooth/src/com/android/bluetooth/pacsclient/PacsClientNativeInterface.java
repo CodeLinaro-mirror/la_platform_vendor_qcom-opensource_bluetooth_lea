@@ -24,7 +24,7 @@
  * send or receive messages from the native stack. This file is registered
  * for the native methods in the corresponding JNI C++ file.
  */
-package com.android.bluetooth.pacsclient;
+package com.android.bluetooth.pc;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -150,7 +150,7 @@ public class PacsClientNativeInterface {
     }
 
     private void sendMessageToService(PacsClientStackEvent event) {
-        PacsClientService service = PacsClientService.getPacsClientService();
+        PCService service = PCService.getPCService();
         if (service != null) {
             service.messageFromNative(event);
         } else {
