@@ -95,6 +95,8 @@ final class CapStateMachine extends StateMachine {
     static int sCsipLockReleaseTimeoutMs = 5000;  //TODO
     static int sCsipLockTimeoutMs = 5000;
 
+    private final int CAP_MAX_BYTES = 100;
+
     private Disconnected mDisconnected;
     private Connecting mConnecting;
     private Disconnecting mDisconnecting;
@@ -132,6 +134,8 @@ final class CapStateMachine extends StateMachine {
     private boolean mCsipLockRequested = false;
     private boolean mIsDeviceWhitelisted = false;
     private int mSetId;
+    private boolean mCapMTUChangeRequested = false;
+    private int cached_state;
 
     CapStateMachine(BluetoothDevice device, CapService capService,
                      CapNativeInterface capNativeInterface, Looper looper) {
@@ -160,6 +164,9 @@ final class CapStateMachine extends StateMachine {
         mIsDeviceWhitelisted = false;
         setInitialState(mDisconnected);
         mSetId = -1;
+        cached_state = -1;
+        mCapMTUChangeRequested = false;
+
         if (mBluetoothGatt != null) {
             Log.e(TAG, "disconnect gatt");
             mBluetoothGatt.disconnect();
@@ -199,13 +206,25 @@ final class CapStateMachine extends StateMachine {
     private final BluetoothGattCallback mGattCallback = new BluetoothGattCallback() {
         @Override
         public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
-            Log.i(TAG, "onConnectionStateChange : Status=" + status + "newState" + newState);
+            Log.i(TAG, "onConnectionStateChange: Status: " + status + " newState: " + newState);
             if (status == BluetoothGatt.GATT_SUCCESS) {
-                BluetoothDevice target = gatt.getDevice();
-                Log.i(TAG, "[CAP] GATT state, device : " +target);
-                Message m = obtainMessage(GATT_CONNECTION_STATE_CHANGED);
-                m.obj = newState;
-                sendMessage(m);
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    mBluetoothGatt.requestMtu(CAP_MAX_BYTES);
+                    mCapMTUChangeRequested = true;
+                    cached_state = newState;
+                } else {
+                    if (mCapMTUChangeRequested == true) {
+                        mCapMTUChangeRequested = false;
+                    }
+
+                    if (cached_state != -1) {
+                        cached_state = -1;
+                    }
+
+                    Message m = obtainMessage(GATT_CONNECTION_STATE_CHANGED);
+                    m.obj = newState;
+                    sendMessage(m);
+                }
             } else if (status == GATT_PEER_CONN_TIMEOUT) {
                 BluetoothDevice target = gatt.getDevice();
                 Log.i(TAG, "[CAP] remote side disconnection, for device add in BG WL: " +target);
@@ -214,6 +233,25 @@ final class CapStateMachine extends StateMachine {
                 mIsDeviceWhitelisted = true;
             } else {
                 Log.i(TAG, "[CAP] Failed to connect GATT server.");
+            }
+        }
+
+        @Override
+        public void onMtuChanged(BluetoothGatt gatt, int mtu, int status) {
+            log("onMtuChanged: mtu: " + mtu +
+                " mCapMTUChangeRequested: " + mCapMTUChangeRequested +
+                " cached_state: " + cached_state);
+            if (mCapMTUChangeRequested == true) {
+                if (cached_state != -1) {
+                    Message m = obtainMessage(GATT_CONNECTION_STATE_CHANGED);
+                    m.obj = cached_state;
+                    sendMessage(m);
+                    mCapMTUChangeRequested = false;
+                    cached_state = -1;
+                }
+            } else {
+                log("onMtuChanged: Remote initiated trigger");
+                //Do nothing
             }
         }
     };
