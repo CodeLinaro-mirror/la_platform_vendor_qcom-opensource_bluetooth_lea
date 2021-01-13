@@ -254,6 +254,11 @@ public class CapService extends ProfileService {
             return true;
         }
 
+        // Step 9: do quit Vcp Controller
+        if (mVcpController != null) {
+            mVcpController.doQuit();
+        }
+
         // Step 8: Mark service as stopped
         setCapService(null);
 
