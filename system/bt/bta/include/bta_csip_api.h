@@ -47,6 +47,8 @@
 #define SIRK_SIZE 16        // SIRK Size
 #define UNLOCK_VALUE 0x01   // UNLOCK Value
 #define LOCK_VALUE   0x02   // LOCK Value
+#define ENCRYPTED_SIRK 0x00     // Encrypted SIRK Type
+#define PLAINTEXT_SIRK 0x01     // Plain Text SIRK
 #define INVALID_SET_ID 0x10 // Invalid set id
 
 /* status for applications for LOCK Status changed callback*/
@@ -66,6 +68,7 @@ enum {
 #define CSIP_LOCK_DENIED 0x80
 #define CSIP_LOCK_RELEASE_NOT_ALLOWED 0x81
 #define CSIP_INVALID_LOCK_VALUE 0x82
+#define CSIP_LOCK_ALREADY_GRANTED 0x85
 
 /* Events when CSIP operations are completed */
 #define BTA_CSIP_NEW_SET_FOUND_EVT 1

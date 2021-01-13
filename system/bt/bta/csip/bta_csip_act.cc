@@ -515,7 +515,7 @@ void bta_csip_lock_req_cb(uint16_t conn_id, tGATT_STATUS status, uint16_t handle
   // cancel alarm (used for unresponsive set member)
   alarm_cancel(cset_cb->unresp_timer);
 
-  if (status == GATT_SUCCESS) {
+  if (status == GATT_SUCCESS || status == CSIP_LOCK_ALREADY_GRANTED) {
     LOG(INFO) << __func__ << " successfully locked " << dev_cb->addr;
     cset_cb->cur_lock_res.addr.push_back(dev_cb->addr);
     cset_cb->cur_lock_res.value = LOCK_VALUE;
@@ -1354,6 +1354,25 @@ void bta_sirk_read_cb(uint16_t conn_id, tGATT_STATUS status,
   }
 
   tBTA_CSIS_SRVC_INFO *srvc = (tBTA_CSIS_SRVC_INFO *)data;
+
+  uint8_t type = 0xFF;
+  LOG(INFO) << __func__ << " SIRK len = " << +len;
+  //TODO: remove check (len == SIRK_SIZE) once spec is adopted
+  if (!(len == SIRK_SIZE || len == (SIRK_SIZE + 1))) {
+    APPL_TRACE_ERROR("%s : Invalid SIRK length", __func__);
+    return;
+  }
+  if (len == (SIRK_SIZE + 1)) {
+    STREAM_TO_UINT8(type, value);
+    APPL_TRACE_DEBUG("%s Type Field with SIRK = %d", __func__, type);
+    if (type != ENCRYPTED_SIRK && type != PLAINTEXT_SIRK) {
+      APPL_TRACE_ERROR("%s : Invalid SIRK Type", __func__);
+      return;
+    }
+    if (type == ENCRYPTED_SIRK) {
+      APPL_TRACE_ERROR("%s : Encypted SIRK not yet supported!!", __func__);
+    }
+  }
   STREAM_TO_ARRAY(srvc->sirk, value, SIRK_SIZE);
 
   // check if this set was found earlier
