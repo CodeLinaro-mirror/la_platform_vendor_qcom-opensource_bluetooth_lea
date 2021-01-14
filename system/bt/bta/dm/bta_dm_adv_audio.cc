@@ -232,11 +232,12 @@ void bta_get_adv_audio_role(RawAddress peer_address, uint16_t conn_id,
               APPL_TRACE_DEBUG("%s: CSIS rank found Uuid: %s ", __func__,
                   lock_uuid.ToString().c_str());
               if (p_lea_cb != NULL) {
+                Uuid csip_lock_uuid = Uuid::FromString("6AD8");
                 std::vector<bluetooth::Uuid>::iterator itr;
                 itr = std::find(p_lea_cb->uuids.begin(), p_lea_cb->uuids.end(),
-                  lock_uuid);
+                  csip_lock_uuid);
                 if (itr == p_lea_cb->uuids.end()) {
-                  p_lea_cb->uuids.push_back(lock_uuid);
+                  p_lea_cb->uuids.push_back(csip_lock_uuid);
                 }
               } else {
                 APPL_TRACE_DEBUG(" %s No Control Block", __func__);
