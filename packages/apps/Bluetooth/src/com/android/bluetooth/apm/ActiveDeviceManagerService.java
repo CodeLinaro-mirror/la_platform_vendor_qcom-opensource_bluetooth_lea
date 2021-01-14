@@ -927,6 +927,7 @@ public class ActiveDeviceManagerService {
                 if (updatePending) {
                     apmNative.activeDeviceUpdate(Current.Device, Current.Profile, mAudioType);
                     broadcastActiveDeviceChange(Current.Device, AudioType.MEDIA);
+                    mAudioManager.avrcpSupportsAbsoluteVolume(Current.Device.getAddress(), false);
                     int rememberedVolume = 15;
                     mAudioManager.handleBluetoothA2dpActiveDeviceChange(
                             Current.Device, BluetoothProfile.STATE_CONNECTED, BluetoothProfile.A2DP,
