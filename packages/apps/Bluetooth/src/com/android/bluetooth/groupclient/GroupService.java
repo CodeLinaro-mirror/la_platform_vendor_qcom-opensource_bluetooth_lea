@@ -45,6 +45,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.ParcelUuid;
+import android.os.SystemProperties;
 
 import android.util.Log;
 
@@ -292,6 +293,14 @@ public class GroupService extends ProfileService {
             }
             if (VDBG) Log.v(TAG, "Device " + device + " loaded in Group ("+ setId +")"
                             + " Devices: " + set.getDeviceGroupMembers());
+        }
+    }
+
+    public static void setAdvanceAudioSupport() {
+        Log.d(TAG, "setAdvanceAudioSupport: Setting support from LEA Module");
+
+        if (SystemProperties.get("persist.vendor.service.bt.adv_audio_mask").isEmpty()) {
+          SystemProperties.set("persist.vendor.service.bt.adv_audio_mask", "3");
         }
     }
 
