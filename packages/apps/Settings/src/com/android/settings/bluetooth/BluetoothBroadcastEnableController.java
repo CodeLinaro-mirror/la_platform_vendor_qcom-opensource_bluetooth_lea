@@ -30,7 +30,7 @@
 package com.android.settings.bluetooth;
 
 import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 import android.content.Context;
 import android.util.Log;
 import android.os.SystemProperties;
@@ -43,7 +43,7 @@ import com.android.settingslib.RestrictedSwitchPreference;
 import com.android.settings.core.TogglePreferenceController;
 import com.android.settingslib.bluetooth.BluetoothCallback;
 import com.android.settingslib.bluetooth.BluetoothUtils;
-import com.android.settingslib.bluetooth.BapBroadcastProfile;
+import com.android.settingslib.bluetooth.BroadcastProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
 import com.android.settingslib.core.lifecycle.LifecycleObserver;
@@ -53,24 +53,24 @@ import com.android.settingslib.core.lifecycle.events.OnDestroy;
 import com.android.settings.connecteddevice.BluetoothDashboardFragment;
 import com.android.settingslib.bluetooth.LocalBluetoothManager;
 
-public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceController
+public class BluetoothBroadcastEnableController extends TogglePreferenceController
     implements LifecycleObserver, OnResume, OnPause, OnDestroy, BluetoothCallback {
 
-    public static final String TAG = "BluetoothLeBroadcastAudioEnableController";
+    public static final String TAG = "BluetoothBroadcastEnableController";
     public static final int BROADCAST_AUDIO_MASK = 0x02;
     public static final String BLUETOOTH_LE_AUDIO_MASK_PROP = "persist.vendor.service.bt.adv_audio_mask";
     public static final String BLUETOOTH_LE_BROADCAST_AUDIO_PROP = "persist.bluetooth.le_broadcast_audio";
-    public static final String KEY_BROADCAST_ENABLE = "bluetooth_screen_broadcast_audio_enable";
+    public static final String KEY_BROADCAST_ENABLE = "bluetooth_screen_broadcast_enable";
     private RestrictedSwitchPreference mPreference = null;
     private BluetoothAdapter mBluetoothAdapter;
     private boolean mState = false;
     private boolean reset_pending = false;
     private Context mContext;
-    private BapBroadcastProfile mBapBroadcastProfile = null;
+    private BroadcastProfile mBapBroadcastProfile = null;
     private boolean isBluetoothLeBroadcastAudioSupported = false;
     private boolean mCallbacksRegistered = false;
     private LocalBluetoothManager mManager = null;
-    public BluetoothLeBroadcastAudioEnableController(Context context, String key) {
+    public BluetoothBroadcastEnableController(Context context, String key) {
         super(context, key);
         Log.d(TAG, "Constructor() with key");
         Init(context);
@@ -82,7 +82,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
         isBluetoothLeBroadcastAudioSupported = (((leAudioMask & BROADCAST_AUDIO_MASK) == BROADCAST_AUDIO_MASK) && SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false));
         if(isBluetoothLeBroadcastAudioSupported){
            mManager = Utils.getLocalBtManager(context);
-           mBapBroadcastProfile = mManager.getProfileManager().getBapBroadcastProfile();
+           mBapBroadcastProfile = mManager.getProfileManager().getBroadcastProfile();
            if (!mCallbacksRegistered) {
                Log.d(TAG, "Registering EventManager callbacks");
                mCallbacksRegistered = true;
@@ -97,7 +97,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
         if (newState != mState) {
              if (mPreference != null) mPreference.setEnabled(false);
              Log.d(TAG, "updateState to " + Boolean.toString(newState));
-             mBapBroadcastProfile.setBapBroadcastMode(newState);
+             mBapBroadcastProfile.setBroadcastMode(newState);
         }
     }
 
@@ -118,7 +118,7 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
             switch (msg.what) {
             case BluetoothAdapter.STATE_ON:
                 if (mPreference != null) mPreference.setEnabled(true);
-                mBapBroadcastProfile = mManager.getProfileManager().getBapBroadcastProfile();
+                mBapBroadcastProfile = mManager.getProfileManager().getBroadcastProfile();
                 break;
             case BluetoothAdapter.STATE_TURNING_ON:
             case BluetoothAdapter.STATE_OFF:
@@ -149,15 +149,15 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     }
 
     @Override
-    public void onBapBroadcastStateChanged(int newBapState) {
-        Log.d(TAG, "onBapBroadcastStateChanged" + Integer.toString(newBapState));
+    public void onBroadcastStateChanged(int newBapState) {
+        Log.d(TAG, "onBroadcastStateChanged" + Integer.toString(newBapState));
 
         switch (newBapState) {
-            case BluetoothBapBroadcast.STATE_ENABLED:
+            case BluetoothBroadcast.STATE_ENABLED:
                 if (mPreference != null) mPreference.setEnabled(true);
                 onStateChanged(true);
                 break;
-            case BluetoothBapBroadcast.STATE_DISABLED:
+            case BluetoothBroadcast.STATE_DISABLED:
                 if (mPreference != null) mPreference.setEnabled(true);
                 onStateChanged(false);
                 break;
@@ -165,8 +165,8 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
     }
 
     @Override
-    public void onBapBroadcastKeyGenerated() {
-         Log.d(TAG, "onBapBroadcastKeyGenerated");
+    public void onBroadcastKeyGenerated() {
+         Log.d(TAG, "onBroadcastKeyGenerated");
          // Encryption key got updated. Reset BAP?
          if (mState == true) {
              reset_pending = true;
@@ -190,10 +190,10 @@ public class BluetoothLeBroadcastAudioEnableController extends TogglePreferenceC
           onBluetoothStateChanged(mBluetoothAdapter.getState());
           if ((mBluetoothAdapter.getState() == BluetoothAdapter.STATE_ON) &&
               (mBapBroadcastProfile.isProfileReady())) {
-            int bapState = mBapBroadcastProfile.getBapBroadcastStatus();
+            int bapState = mBapBroadcastProfile.getBroadcastStatus();
             Log.d(TAG, "get status done");
-            if ((bapState == BluetoothBapBroadcast.STATE_ENABLED) ||
-                 (bapState == BluetoothBapBroadcast.STATE_STREAMING))
+            if ((bapState == BluetoothBroadcast.STATE_ENABLED) ||
+                 (bapState == BluetoothBroadcast.STATE_STREAMING))
                 onStateChanged(true);
             else
                 onStateChanged(false);

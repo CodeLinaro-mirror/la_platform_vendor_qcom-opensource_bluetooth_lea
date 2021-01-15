@@ -35,7 +35,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 import android.app.settings.SettingsEnums;
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.util.Log;
@@ -55,7 +55,7 @@ import androidx.preference.PreferenceScreen;
 
 import com.android.settingslib.bluetooth.BluetoothCallback;
 import com.android.settingslib.bluetooth.BluetoothUtils;
-import com.android.settingslib.bluetooth.BapBroadcastProfile;
+import com.android.settingslib.bluetooth.BroadcastProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
 import com.android.settingslib.RestrictedPreference;
@@ -72,13 +72,13 @@ import com.android.settings.core.instrumentation.InstrumentedDialogFragment;
 /**
  * Controller that shows Pin for BLE Broadcast Audio
  */
-public class BluetoothLeBroadcastAudioPinController extends BasePreferenceController
+public class BluetoothBroadcastPinController extends BasePreferenceController
     implements OnDestroy, BluetoothCallback {
-    public static final String TAG = "BluetoothLeBroadcastAudioPinController";
+    public static final String TAG = "BluetoothBroadcastPinController";
     public static final int BROADCAST_AUDIO_MASK = 0x02;
     public static final String BLUETOOTH_LE_AUDIO_MASK_PROP = "persist.vendor.service.bt.adv_audio_mask";
     public static final String BLUETOOTH_LE_BROADCAST_AUDIO_PROP = "persist.bluetooth.le_broadcast_audio";
-    public static final String KEY_BROADCAST_AUDIO_PIN = "bluetooth_screen_broadcast_audio_pin_configure";
+    public static final String KEY_BROADCAST_AUDIO_PIN = "bluetooth_screen_broadcast_pin_configure";
 
     private BluetoothAdapter mBluetoothAdapter;
     private Fragment mFragment = null;
@@ -94,11 +94,11 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
     private Runnable mRunnable = new Runnable() {
         @Override
         public void run() {
-            onBapBroadcastKeyGenerated();
+            onBroadcastKeyGenerated();
         }
     };
 
-    public BluetoothLeBroadcastAudioPinController(Context context) {
+    public BluetoothBroadcastPinController(Context context) {
         super(context, KEY_BROADCAST_AUDIO_PIN);
         int leAudioMask = SystemProperties.getInt(BLUETOOTH_LE_AUDIO_MASK_PROP, 0);
         isBluetoothLeBroadcastAudioSupported = (((leAudioMask & BROADCAST_AUDIO_MASK) == BROADCAST_AUDIO_MASK) && SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false));
@@ -116,7 +116,7 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
         }
     }
 
-    public BluetoothLeBroadcastAudioPinController(Context context, PreferenceFragmentCompat fragment, String prefKey) {
+    public BluetoothBroadcastPinController(Context context, PreferenceFragmentCompat fragment, String prefKey) {
         super(context, KEY_BROADCAST_AUDIO_PIN);
         Log.d(TAG, "PinController()" + prefKey);
         mFragment = fragment;
@@ -150,7 +150,7 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
         Log.d(TAG, "displayPreference");
         mPreference = screen.findPreference(getPreferenceKey());
         if(isBluetoothLeBroadcastAudioSupported) {
-          onBapBroadcastKeyGenerated();
+          onBroadcastKeyGenerated();
         } else {
           mPreference.setVisible(false);
         }
@@ -161,7 +161,7 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
         Log.d(TAG, "PinController: handlePreferenceTreeClick");
         if (KEY_BROADCAST_AUDIO_PIN.equals(preference.getKey())) {
             Log.d(TAG, "PinController: handlePreferenceTreeClick true");
-            new BluetoothLeBroadcastAudioPinFragment()
+            new BluetoothBroadcastPinFragment()
 		.show(mFragment.getFragmentManager(), "PinFragment");
             return true;
         }
@@ -204,14 +204,14 @@ public class BluetoothLeBroadcastAudioPinController extends BasePreferenceContro
     }
 
     @Override
-    public void onBapBroadcastKeyGenerated() {
-        Log.d(TAG, "onBapBroadcastKeyGenerated");
+    public void onBroadcastKeyGenerated() {
+        Log.d(TAG, "onBroadcastKeyGenerated");
         String summary = "Broadcast code: ";
         String keyStr = "Unavailable";
 
         mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         LocalBluetoothProfileManager profileManager = mManager.getProfileManager();
-        BapBroadcastProfile bapProfile = profileManager.getBapBroadcastProfile();
+        BroadcastProfile bapProfile = profileManager.getBroadcastProfile();
         if ((mBluetoothAdapter.getState() == BluetoothAdapter.STATE_ON) &&
             (bapProfile.isProfileReady())) {
           byte[] key = bapProfile.getEncryptionKey();

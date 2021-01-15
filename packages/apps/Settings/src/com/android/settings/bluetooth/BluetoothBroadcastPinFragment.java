@@ -59,9 +59,9 @@ import androidx.fragment.app.DialogFragment;
 import android.app.settings.SettingsEnums;
 import com.android.settings.R;
 import com.android.settings.core.instrumentation.InstrumentedDialogFragment;
-import com.android.settings.bluetooth.BluetoothLeBroadcastAudioEnableController;
+import com.android.settings.bluetooth.BluetoothBroadcastEnableController;
 import com.android.settingslib.bluetooth.BluetoothUtils;
-import com.android.settingslib.bluetooth.BapBroadcastProfile;
+import com.android.settingslib.bluetooth.BroadcastProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothProfile;
 import com.android.settingslib.bluetooth.LocalBluetoothManager;
 import com.android.settingslib.bluetooth.LocalBluetoothProfileManager;
@@ -72,16 +72,16 @@ import java.util.List;
 /**
  * Dialog fragment for renaming a Bluetooth device.
  */
-public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFragment
+public class BluetoothBroadcastPinFragment extends InstrumentedDialogFragment
         implements RadioGroup.OnCheckedChangeListener {
 
-    public static BluetoothLeBroadcastAudioPinFragment newInstance() {
+    public static BluetoothBroadcastPinFragment newInstance() {
         Log.d(TAG, "newInstance");
-        BluetoothLeBroadcastAudioPinFragment frag = new BluetoothLeBroadcastAudioPinFragment();
+        BluetoothBroadcastPinFragment frag = new BluetoothBroadcastPinFragment();
         return frag;
     }
 
-    public static final String TAG = "BluetoothLeBroadcastAudioPinFragment";
+    public static final String TAG = "BluetoothBroadcastPinFragment";
 
     private Context mContext;
     @VisibleForTesting
@@ -97,7 +97,7 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
     private List<String> mRadioButtonStrings = new ArrayList<>();
 
     private int getDialogTitle() {
-       return R.string.bluetooth_broadcast_audio_pin_configure_dialog;
+       return R.string.bluetooth_broadcast_pin_configure_dialog;
     }
 
     private void updatePinConfiguration() {
@@ -109,7 +109,7 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
         // Call lower layer to generate new pin
         LocalBluetoothManager mManager = Utils.getLocalBtManager(mContext);
         LocalBluetoothProfileManager profileManager = mManager.getProfileManager();
-        BapBroadcastProfile bapProfile = profileManager.getBapBroadcastProfile();
+        BroadcastProfile bapProfile = profileManager.getBroadcastProfile();
         if (mUserSelectedPinConfiguration != 0)
            bapProfile.setEncryption(true, mUserSelectedPinConfiguration, false);
         else
@@ -175,7 +175,7 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
     }
 
     private int getRadioButtonGroupId() {
-        return R.id.bluetooth_broadcast_audio_pin_config_radio_group;
+        return R.id.bluetooth_broadcast_pin_config_radio_group;
     }
 
     private void setCurrentPin(String pin) {
@@ -193,7 +193,7 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
         int index = mRadioButtonIds.indexOf(checkedId);
         Log.d(TAG, "index");
         String[] stringArrayValues = getContext().getResources().getStringArray(
-                R.array.bluetooth_broadcast_audio_pin_config_values);
+                R.array.bluetooth_broadcast_pin_config_values);
         mUserSelectedPinConfiguration = Integer.parseInt(stringArrayValues[index]);
         Log.d(TAG, "Selected Pin Configuration " + Integer.toString(mUserSelectedPinConfiguration));
     }
@@ -213,11 +213,11 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
         radioGroup.setOnCheckedChangeListener(this);
 
         // Fill up the Radio Group
-        mRadioButtonIds.add(R.id.bluetooth_broadcast_audio_pin_unencrypted);
-        mRadioButtonIds.add(R.id.bluetooth_broadcast_audio_pin_4);
-        mRadioButtonIds.add(R.id.bluetooth_broadcast_audio_pin_16);
+        mRadioButtonIds.add(R.id.bluetooth_broadcast_pin_unencrypted);
+        mRadioButtonIds.add(R.id.bluetooth_broadcast_pin_4);
+        mRadioButtonIds.add(R.id.bluetooth_broadcast_pin_16);
         String[] stringArray = getContext().getResources().getStringArray(
-                R.array.bluetooth_broadcast_audio_pin_config_titles);
+                R.array.bluetooth_broadcast_pin_config_titles);
         for (int i = 0; i < stringArray.length; i++) {
             mRadioButtonStrings.add(stringArray[i]);
         }
@@ -232,7 +232,7 @@ public class BluetoothLeBroadcastAudioPinFragment extends InstrumentedDialogFrag
             radioButton.setEnabled(true);
         }
 
-        mCurrentPinView = (TextView) view.findViewById(R.id.bluetooth_broadcast_audio_current_pin);
+        mCurrentPinView = (TextView) view.findViewById(R.id.bluetooth_broadcast_current_pin);
         //mCurrentPinView.setText("Current Pin is " + getCurrentPin());
         Log.d(TAG, "onCreateDialogView - exit");
         return view;

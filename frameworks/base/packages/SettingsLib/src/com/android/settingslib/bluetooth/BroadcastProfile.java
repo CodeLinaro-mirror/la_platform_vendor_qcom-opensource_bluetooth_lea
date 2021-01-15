@@ -32,7 +32,7 @@ package com.android.settingslib.bluetooth;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothClass;
 import android.bluetooth.BluetoothDevice;
-import android.bluetooth.BluetoothBapBroadcast;
+import android.bluetooth.BluetoothBroadcast;
 import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.util.Log;
@@ -41,35 +41,35 @@ import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
 import com.android.settingslib.R;
 
 /**
- * BapBroadcastProfile handles Bluetooth BAP Broadcast profile.
+ * BroadcastProfile handles Bluetooth Broadcast profile.
  */
-public final class BapBroadcastProfile implements LocalBluetoothProfile {
-    private static final String TAG = "BapBroadcastProfile";
+public final class BroadcastProfile implements LocalBluetoothProfile {
+    private static final String TAG = "BroadcastProfile";
     private static boolean V = true;
 
-    private BluetoothBapBroadcast mService;
+    private BluetoothBroadcast mService;
     private boolean mIsProfileReady = false;
 
-    static final String NAME = "BAP Broadcast";
+    static final String NAME = "Broadcast";
 
     // Order of this profile in device profiles list
     private static final int ORDINAL = 0;
 
     // These callbacks run on the main thread.
-    private final class BapBroadcastListener
+    private final class BroadcastListener
             implements BluetoothProfile.ServiceListener {
 
         public void onServiceConnected(int profile, BluetoothProfile proxy) {
-            if (profile == BluetoothProfile.BAP_BROADCAST) {
-              if (V) Log.d(TAG,"Bluetooth Bap service connected");
-              mService = (BluetoothBapBroadcast) proxy;
+            if (profile == BluetoothProfile.BROADCAST) {
+              if (V) Log.d(TAG,"Bluetooth Broadcast service connected");
+              mService = (BluetoothBroadcast) proxy;
               mIsProfileReady = true;
             }
         }
 
         public void onServiceDisconnected(int profile) {
-            if (profile == BluetoothProfile.BAP_BROADCAST) {
-              if (V) Log.d(TAG,"Bluetooth Bap service disconnected");
+            if (profile == BluetoothProfile.BROADCAST) {
+              if (V) Log.d(TAG,"Bluetooth Broadcast service disconnected");
               mIsProfileReady = false;
             }
         }
@@ -83,13 +83,13 @@ public final class BapBroadcastProfile implements LocalBluetoothProfile {
     @Override
     public int getProfileId() {
         Log.d(TAG,"getProfileId");
-        return BluetoothProfile.BAP_BROADCAST;
+        return BluetoothProfile.BROADCAST;
     }
 
-    BapBroadcastProfile(Context context) {
-        Log.d(TAG,"BapBroadcastProfile constructor");
+    BroadcastProfile(Context context) {
+        Log.d(TAG,"BroadcastProfile constructor");
         BluetoothAdapter.getDefaultAdapter().getProfileProxy(context,
-                new BapBroadcastListener(), BluetoothProfile.BAP_BROADCAST);
+                new BroadcastListener(), BluetoothProfile.BROADCAST);
     }
 
     public boolean accessProfileEnabled() {
@@ -142,7 +142,7 @@ public final class BapBroadcastProfile implements LocalBluetoothProfile {
     }
 
     public int getNameResource(BluetoothDevice device) {
-        return R.string.bluetooth_profile_bap_broadcast;
+        return R.string.bluetooth_profile_broadcast;
     }
 
     public int getSummaryResourceForDevice(BluetoothDevice device) {
@@ -163,14 +163,14 @@ public final class BapBroadcastProfile implements LocalBluetoothProfile {
       return mService.GetEncryptionKey();
     }
 
-    public int getBapBroadcastStatus() {
-      Log.d(TAG,"getBapBroadcastStatus");
-      return mService.GetBapBroadcastStatus();
+    public int getBroadcastStatus() {
+      Log.d(TAG,"getBroadcastStatus");
+      return mService.GetBroadcastStatus();
     }
 
-    public boolean setBapBroadcastMode(boolean enable) {
-      Log.d(TAG,"setBapBroadcastMode");
-      return mService.SetBapBroadcastMode(enable);
+    public boolean setBroadcastMode(boolean enable) {
+      Log.d(TAG,"setBroadcastMode");
+      return mService.SetBroadcastMode(enable);
     }
 
     protected void finalize() {
@@ -178,10 +178,10 @@ public final class BapBroadcastProfile implements LocalBluetoothProfile {
         if (mService != null) {
             try {
                 BluetoothAdapter.getDefaultAdapter().closeProfileProxy
-                                    (BluetoothProfile.BAP_BROADCAST, mService);
+                                    (BluetoothProfile.BROADCAST, mService);
                 mService = null;
             } catch (Throwable t) {
-                Log.w(TAG, "Error cleaning up BAP Broadcast proxy", t);
+                Log.w(TAG, "Error cleaning up Broadcast proxy", t);
             }
         }
     }
