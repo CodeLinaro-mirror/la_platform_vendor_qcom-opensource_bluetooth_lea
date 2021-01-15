@@ -496,7 +496,13 @@ public class VcpController {
 
         mDpm = DeviceProfileMap.getDeviceProfileMapInstance();
         mCapService = CapService.getCapService();
-        BluetoothDevice grpDevice = mCapService.getGroup(device);
+        BluetoothDevice grpDevice;
+        if (mCapService != null) {
+            grpDevice = mCapService.getGroup(device);
+        } else {
+            Log.w(TAG, "CapService is null");
+            grpDevice = device;
+        }
 
         synchronized (mStateMachines) {
             if (newState == BluetoothProfile.STATE_DISCONNECTED) {
