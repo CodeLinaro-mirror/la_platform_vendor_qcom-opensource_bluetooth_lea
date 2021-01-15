@@ -213,6 +213,24 @@ public class DeviceProfileMap {
      }
 
     private void checkIfProfileSupported(BluetoothDevice device, ParcelUuid[] remoteDeviceUuids) {
+        ParcelUuid ADV_AUDIO_T_MEDIA =
+            ParcelUuid.fromString("00006AD0-0000-1000-8000-00805F9B34FB");
+
+        ParcelUuid HEARINGAID_ADV_AUDIO =
+            ParcelUuid.fromString("00006AD2-0000-1000-8000-00805F9B34FB");
+
+        ParcelUuid ADV_AUDIO_P_MEDIA =
+            ParcelUuid.fromString("00006AD1-0000-1000-8000-00805F9B34FB");
+
+        ParcelUuid ADV_AUDIO_P_VOICE =
+            ParcelUuid.fromString("00006AD4-0000-1000-8000-00805F9B34FB");
+
+        ParcelUuid ADV_AUDIO_T_VOICE =
+            ParcelUuid.fromString("00006AD5-0000-1000-8000-00805F9B34FB");
+
+        ParcelUuid ADV_AUDIO_G_MEDIA =
+            ParcelUuid.fromString("12994B7E-6d47-4215-8C9E-AAE9A1095BA3");
+
         if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.HFP)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.HFP);
         }
@@ -225,16 +243,16 @@ public class DeviceProfileMap {
         if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.AVRCP_CONTROLLER)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.AVRCP);
         }
-        if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.TMAS_UMR)) {
+        if (ArrayUtils.contains(remoteDeviceUuids, ADV_AUDIO_T_MEDIA)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.TMAP_MEDIA);
         }
-        if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.TMAS_CT)) {
+        if (ArrayUtils.contains(remoteDeviceUuids, ADV_AUDIO_T_VOICE)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.TMAP_CALL);
         }
-        if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.PACS_UMR)) {
+        if (ArrayUtils.contains(remoteDeviceUuids, ADV_AUDIO_P_MEDIA)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.BAP_MEDIA);
         }
-        if (ArrayUtils.contains(remoteDeviceUuids, BluetoothUuid.PACS_CT)) {
+        if (ArrayUtils.contains(remoteDeviceUuids, ADV_AUDIO_P_VOICE)) {
             updateSupportedProfileMap(device, ApmConst.AudioProfiles.BAP_CALL);
         }
     }
