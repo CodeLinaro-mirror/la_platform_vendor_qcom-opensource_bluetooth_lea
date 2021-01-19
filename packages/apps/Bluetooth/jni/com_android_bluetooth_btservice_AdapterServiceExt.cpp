@@ -71,6 +71,11 @@ namespace android {
       return JNI_ERR;
     }
 
+    status = android::register_com_android_bluetooth_mcp(env);
+    if (status < 0) {
+      ALOGE("jni mcp registration failure: %d", status);
+      return JNI_ERR;
+    }
     return JNI_VERSION_1_6;
   }
 }

@@ -27,5 +27,6 @@ cc_library_static {
         "com_android_bluetooth_cap.cpp",
         "com_android_bluetooth_apm.cpp",
         "com_android_bluetooth_vcp_controller.cpp",
+        "com_android_bluetooth_mcp.cpp"
     ],
 }

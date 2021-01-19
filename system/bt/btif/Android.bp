@@ -59,7 +59,8 @@ cc_library_static {
         "src/btif_apm.cc",
         "src/btif_vcp_controller.cc",
         "src/btif_dm_adv_audio.cc",
-        "src/btif_cap_source.cc"
+        "src/btif_cap_source.cc",
+        "src/btif_mcp.cc"
     ],
 }
 
