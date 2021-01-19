@@ -92,8 +92,10 @@ constexpr uint16_t SAMPLE_RATE_32K         = 0x1 << 3;
 constexpr uint16_t SAMPLE_RATE_441K        = 0x1 << 4;
 constexpr uint16_t SAMPLE_RATE_48K         = 0x1 << 5;
 
-constexpr uint8_t OLD_CODEC_ID_LC3 = 0x01;
-constexpr uint8_t CODEC_ID_LC3     = 0x07;
+//default codec ID = 6
+constexpr uint8_t CODEC_ID_LC3          = 0x06;
+constexpr uint8_t OLD_CODEC_ID_LC3_0x01 = 0x01;
+constexpr uint8_t OLD_CODEC_ID_LC3_0x07 = 0x07;
 
 constexpr uint8_t DISCOVER_SUCCESS = 0x00;
 constexpr uint8_t DISCOVER_FAIL    = 0xFF;
@@ -1153,7 +1155,6 @@ class PacsClientImpl : public PacsClient {
     uint8_t *p = value;
     codec_type_t codec_id;
     bool stop_reading = false;
-    bool new_lc3_codec = false;
     uint8_t codec_cap_len;
     std::vector<uint8_t> codec_caps;
     uint8_t meta_data_len;
@@ -1161,6 +1162,8 @@ class PacsClientImpl : public PacsClient {
     uint16_t processed_len = 0;
     uint8_t num_pac_recs;
     uint16_t context_type = ucast::CONTENT_TYPE_UNSPECIFIED;
+    char lc3_id[PROPERTY_VALUE_MAX] = {};
+    uint8_t lc3_codec_id = CODEC_ID_LC3;
 
     // Number_of_PAC_records is 1 byte
     if (!total_len) {
@@ -1179,13 +1182,14 @@ class PacsClientImpl : public PacsClient {
       return;
     }
 
-    char lc3_id[PROPERTY_VALUE_MAX] = "true";
-    property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "true");
-    if(strncmp("true", lc3_id, 5)) {
-      new_lc3_codec = false;
-    } else {
-      new_lc3_codec = true;
+    property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "6");
+    lc3_codec_id = static_cast<uint8_t>(atoi(lc3_id));
+    if (lc3_codec_id != OLD_CODEC_ID_LC3_0x01 &&
+        lc3_codec_id != OLD_CODEC_ID_LC3_0x07) {
+      lc3_codec_id = CODEC_ID_LC3;
     }
+
+    LOG(WARNING) << __func__ << ": lc3_codec_id: " << loghex(lc3_codec_id);
 
     while (!stop_reading && num_pac_recs--) {
       // read the complete record
@@ -1199,8 +1203,7 @@ class PacsClientImpl : public PacsClient {
 
       processed_len += static_cast<int> (sizeof(codec_id));
 
-      if ((!new_lc3_codec && codec_id[0] == OLD_CODEC_ID_LC3) ||
-          (new_lc3_codec && codec_id[0] == CODEC_ID_LC3)) {
+      if (codec_id[0] == lc3_codec_id) {
         LOG(INFO) << __func__ << ": LC3 codec ";
         codec_type = CodecIndex::CODEC_INDEX_SOURCE_LC3;
       } else {

@@ -79,8 +79,10 @@ constexpr uint32_t LTV_VAL_CHNL_ALLOC_MONO  = 0x00000000;
 constexpr uint8_t  LTV_LEN_OCTS_PER_FRAME   = 0X03;
 constexpr uint8_t  LTV_TYPE_OCTS_PER_FRAME  = 0X04;
 
-constexpr uint8_t  LC3_CODEC_ID          = 0x07;
-constexpr uint8_t  OLD_LC3_CODEC_ID      = 0x01;
+//default codec ID = 6
+constexpr uint8_t  LC3_CODEC_ID          = 0x06;
+constexpr uint8_t  OLD_LC3_CODEC_ID_0x01 = 0x01;
+constexpr uint8_t  OLD_LC3_CODEC_ID_0x07 = 0x07;
 
 constexpr uint8_t  ASCS_CLIENT_ID        = 0x01;
 //constexpr uint8_t  LE_1M_PHY             = 0x01;
@@ -796,38 +798,30 @@ bool StreamTracker::PrepareCodecConfigPayload(
   codec_params.insert(codec_params.end(), ((uint8_t *)&octs_per_frame),
                         ((uint8_t *)&octs_per_frame) + sizeof(uint16_t));
 
-  char lc3_id[PROPERTY_VALUE_MAX] = "true";
-  property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "true");
+  char lc3_id[PROPERTY_VALUE_MAX] = {};
+  uint8_t lc3_codec_id = LC3_CODEC_ID;
+  property_get("persist.vendor.btstack.new_lc3_id", lc3_id, "6");
+  lc3_codec_id = static_cast<uint8_t>(atoi(lc3_id));
+  if (lc3_codec_id != OLD_LC3_CODEC_ID_0x01 &&
+      lc3_codec_id != OLD_LC3_CODEC_ID_0x07) {
+    lc3_codec_id = LC3_CODEC_ID;
+  }
+
+  LOG(WARNING) << __func__ << ": lc3_codec_id: " << loghex(lc3_codec_id);
 
   LOG(WARNING) << __func__  << ": going for ASCS codec config op";
 
-  if (strncmp("true", lc3_id, 5)) {
-    LOG(WARNING) << __func__  << ": going with old LC3 codec ID";
-    AseCodecConfigOp codec_config_op = {
-                          .ase_id = stream->ase_id,
-                          .direction = stream->direction,
-                          .tgt_latency =  TGT_HIGH_RELIABLE,
-                          .tgt_phy = LE_2M_PHY,
-                          .codec_id = {OLD_LC3_CODEC_ID, 0, 0, 0, 0},
-                          .codec_params_len =
-                              static_cast <uint8_t> (codec_params.size()),
-                          .codec_params = codec_params
-      };
-      ase_ops->push_back(codec_config_op);
-  } else {
-    LOG(WARNING) << __func__  << ": going with new LC3 codec ID";
-    AseCodecConfigOp codec_config_op = {
-                          .ase_id = stream->ase_id,
-                          .direction = stream->direction,
-                          .tgt_latency =  TGT_HIGH_RELIABLE,
-                          .tgt_phy = LE_2M_PHY,
-                          .codec_id = {LC3_CODEC_ID, 0, 0, 0, 0},
-                          .codec_params_len =
-                              static_cast <uint8_t> (codec_params.size()),
-                          .codec_params = codec_params
-    };
-    ase_ops->push_back(codec_config_op);
-  }
+  AseCodecConfigOp codec_config_op = {
+                            .ase_id = stream->ase_id,
+                            .direction = stream->direction,
+                            .tgt_latency =  TGT_HIGH_RELIABLE,
+                            .tgt_phy = LE_2M_PHY,
+                            .codec_id = {lc3_codec_id, 0, 0, 0, 0},
+                            .codec_params_len =
+                                static_cast <uint8_t> (codec_params.size()),
+                            .codec_params = codec_params
+  };
+  ase_ops->push_back(codec_config_op);
   return true;
 }
 
