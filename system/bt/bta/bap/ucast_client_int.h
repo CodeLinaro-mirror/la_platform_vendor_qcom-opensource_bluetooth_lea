@@ -72,6 +72,13 @@ enum class StreamControlType {
   Reconfig = 0x10
 };
 
+enum class DeviceType {
+  NONE                  = 0x00,
+  EARBUD                = 0X01,  // group member
+  HEADSET_STEREO        = 0x02,  // headset with 1 CIS
+  HEADSET_SPLIT_STEREO  = 0x03   // headset with 2 CIS
+};
+
 typedef enum {
   BAP_CONNECT_REQ_EVT = 0X00,
   BAP_DISCONNECT_REQ_EVT,
@@ -373,6 +380,7 @@ class StreamTracker : public bluetooth::common::StateMachine {
     void OnEnter() override;
     void OnExit() override;
     bool ProcessEvent(uint32_t event, void* p_data) override;
+    void DeriveDeviceType(PacsDiscovery *pacs_discovery);
     alarm_t* state_transition_timer;
     BapTimeout timeout;
 
@@ -966,6 +974,7 @@ class UstreamManager {
      gatt_pending_data.pacs_pending_cmd = GattPendingCmd::NONE;
      gatt_pending_data.ascs_pending_cmd = GattPendingCmd::NONE;
      ascs_state = GattState::DISCONNECTED;
+     dev_type = DeviceType::NONE;
    }
 
    bool PushEventToTracker(uint32_t event, void *p_data,
@@ -1041,6 +1050,14 @@ class UstreamManager {
      return ucl_callbacks;
    }
 
+   void UpdateDevType(DeviceType device_type) {
+     dev_type = device_type;
+   }
+
+   DeviceType GetDevType() {
+     return dev_type;
+   }
+
  private:
    RawAddress address;
    PacsClient *pacs_client;
@@ -1056,6 +1073,7 @@ class UstreamManager {
    GattPendingData gatt_pending_data;
    UcastClientCallbacks* ucl_callbacks;
    BapAlarm *bap_alarm;
+   DeviceType dev_type;
 };
 
 class UstreamManagers {

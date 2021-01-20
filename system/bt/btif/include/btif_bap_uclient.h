@@ -52,6 +52,11 @@ constexpr uint16_t CONTENT_TYPE_MAN_MACHINE    = 0x0040; // ManMachine
 constexpr uint16_t CONTENT_TYPE_EMERGENCY      = 0x0080; // EmergencyAlert
 constexpr uint16_t CONTENT_TYPE_UNSPECIFIED    = 0x0100; // Unspecified
 
+constexpr uint16_t AUDIO_LOC_MONO           = 0x0000;
+constexpr uint16_t AUDIO_LOC_LEFT           = 0x0001;
+constexpr uint16_t AUDIO_LOC_RIGHT          = 0x0002;
+constexpr uint16_t AUDIO_LOC_CENTER         = 0x0004;
+
 typedef uint8_t presentation_delay_t[3];
 typedef uint8_t codec_type_t[5];
 typedef uint8_t codec_config[255];

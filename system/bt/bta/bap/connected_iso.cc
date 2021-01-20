@@ -592,15 +592,13 @@ class CisInterfaceImpl : public CisInterface {
       }
       // check if params are same for group requested
       // and for the group alredy exists
-      if(cig->cig_state == CigState::CREATED &&
-         IsCigParamsSame(cig_config, cis_configs) && callbacks) {
-        callbacks->OnCigState(cig_config.cig_id, CigState::CREATED);
-        return ISO_HCI_SUCCESS;
-      }
-    } else {
-      // check if it reconfig
-      if(reconfig) {
-        return ISO_HCI_FAILED;
+      if(IsCigParamsSame(cig_config, cis_configs)) {
+        if(cig->cig_state == CigState::CREATED && callbacks) {
+          callbacks->OnCigState(cig_config.cig_id, CigState::CREATED);
+          return ISO_HCI_SUCCESS;
+        } else if(cig->cig_state == CigState::CREATING) {
+          return ISO_HCI_IN_PROGRESS;
+        }
       }
     }
 
@@ -634,7 +632,7 @@ class CisInterfaceImpl : public CisInterface {
     p_data.p_cb = &hci_cig_param_callback;
     if(BTM_BleSetCigParam(&p_data) == HCI_SUCCESS) {
       // create new CIG and add it to the list
-      if(!reconfig) {
+      if(cig == nullptr) {
         CIG *cig = new (CIG);
         cig_list.insert(std::make_pair(cig_config.cig_id, cig));
         cig->cig_config = cig_config;
