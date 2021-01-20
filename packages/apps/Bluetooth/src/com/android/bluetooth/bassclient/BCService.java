@@ -91,8 +91,8 @@ public class BCService extends ProfileService {
 
     private static final ParcelUuid CAS_UUID = null;//ParcelUuid.fromString("000089FF-0000-1000-8000-00805F9B34FB");
 
-    private static final int MESSAGE_APPLICATION_STATE_CHANGED = 1;
-    public static int BASS_CLIENT = 24;
+    public static final String BC_ID = "00008FDB-0000-1000-8000-00805F9B34FB";
+    public static final String BS_ID = "00008FDD-0000-1000-8000-00805F9B34FB";
     private static BCService sBCService;
     private static final int MAX_BASS_CLIENT_STATE_MACHINES = 10;
     private static final int MAX_BASS_CLIENT_CSET_MEMBERS = 10;

@@ -563,7 +563,7 @@ public class BluetoothSADetail extends DeviceListPreferenceFragment implements
              }
              };
              EditText broadcastPIN = dialogView.findViewById(R.id.broadcastPINcode);
-             if (clickedDevice.getAddress().equals(mBluetoothAdapter.getAddress())) {
+             if (clickedDevice != null && clickedDevice.getAddress().equals(mBluetoothAdapter.getAddress())) {
                  BroadcastScanAssistanceUtils.debug(TAG, "Local Adapter");
                  mBroadcastPinCode = null;
                  broadcastPIN.setVisibility(View.INVISIBLE);
