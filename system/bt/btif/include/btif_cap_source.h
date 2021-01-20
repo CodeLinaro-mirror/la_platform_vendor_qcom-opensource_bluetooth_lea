@@ -29,6 +29,7 @@
  ******************************************************************************/
 
 #if AHIM_ENABLED
+void btif_register_cb();
 void btif_cap_process_request(tA2DP_CTRL_CMD cmd);
 void btif_cap_handle_event(uint16_t event, char* p_param);
 bool btif_cap_source_start_session(const RawAddress& peer_address);

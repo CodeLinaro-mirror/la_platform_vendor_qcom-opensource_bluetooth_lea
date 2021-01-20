@@ -33,6 +33,9 @@
 #include "btif_cap_source.h"
 #include "btif_ahim.h"
 #include "btif_cap.h"
+#include "osi/include/thread.h"
+
+extern thread_t* get_worker_thread();
 
 #if AHIM_ENABLED
 
@@ -55,7 +58,6 @@ void btif_cap_process_request(tA2DP_CTRL_CMD cmd)
       else {
         // CAP is in right state
         status = A2DP_CTRL_ACK_PENDING;
-        // TODO: call the API exposed by CAP to start the stream
         btif_cap_stream_start();
       }
 
@@ -65,7 +67,6 @@ void btif_cap_process_request(tA2DP_CTRL_CMD cmd)
 
     case A2DP_CTRL_CMD_SUSPEND:
     {
-      // TODO: handover the command to CAP, check status
       status = A2DP_CTRL_ACK_SUCCESS;
 
       btif_cap_stream_suspend();
@@ -75,7 +76,6 @@ void btif_cap_process_request(tA2DP_CTRL_CMD cmd)
     }
     case A2DP_CTRL_CMD_STOP:
     {
-      // TODO: handover the command to CAP, check status
       status = A2DP_CTRL_ACK_SUCCESS;
 
       btif_cap_stream_stop();
@@ -103,15 +103,36 @@ void btif_cap_handle_event(uint16_t event, char* p_param)
   }
 }
 
+void process_hidl_req_cap(tA2DP_CTRL_CMD cmd)
+{
+   btif_transfer_context(btif_cap_handle_event, BTIF_CAP_PROCESS_HIDL_REQ_EVT, (char*)&cmd, sizeof(cmd), NULL);
+}
+
+static btif_ahim_client_callbacks_t sAhimCapCallbacks = {
+  1, // mode
+  process_hidl_req_cap,
+  btif_cap_get_sample_rate,
+  btif_cap_get_ch_mode,
+  btif_cap_get_bitrate,
+  btif_cap_get_octets,
+  btif_cap_get_framelength,
+  nullptr,
+  nullptr
+};
+
+void btif_register_cb()
+{
+  reg_cb_with_ahim(AUDIO_GROUP_MGR, &sAhimCapCallbacks);
+}
+
 bt_status_t btif_cap_source_setup_codec() {
   APPL_TRACE_EVENT("%s", __func__);
 
   bt_status_t status = BT_STATUS_FAIL;
 
-  // TODO: call CAP API to setup codec
 
   APPL_TRACE_EVENT("%s ## setup_codec ##", __func__);
-  btif_ahim_setup_codec(CAP);
+  btif_ahim_setup_codec(AUDIO_GROUP_MGR);
 
   // TODO: check the status
   return status;
@@ -122,8 +143,8 @@ bool btif_cap_source_start_session(const RawAddress& peer_address) {
   APPL_TRACE_DEBUG("%s: starting session for BD addr %s",__func__,
         peer_address.ToString().c_str());
 
-  // initialize hal.  TODO: check if NULL is handled or thread needs to be created
-  btif_ahim_init_hal(nullptr, CAP);
+  // initialize hal.
+  btif_ahim_init_hal(get_worker_thread(), AUDIO_GROUP_MGR);
 
   status = btif_cap_source_setup_codec();
 
