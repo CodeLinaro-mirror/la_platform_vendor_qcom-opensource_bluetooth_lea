@@ -155,6 +155,7 @@ public class BroadcastService extends ProfileService {
     private BroadcastBase mBroadcastBase;
     private MediaAudio mMediaAudio;
     private boolean new_codec_id = false;
+    private static int mSecPhy = 1;
     List <String> broadcast_supported_config = new ArrayList<String>(List.of("16_2", "24_2", "48_1", "48_2", "48_3", "48_4", "48_5", "48_6"));
     private static final int MSG_ENABLE_BROADCAST = 1;
     private static final int MSG_DISABLE_BROADCAST = 2;
@@ -212,6 +213,10 @@ public class BroadcastService extends ProfileService {
         if (mNewCodecId.isEmpty() || "true".equals(mNewCodecId)) {
             new_codec_id = true;
         }
+        /* Property to set seconday advertising phy to 1M or 2M. 2M is selected by default
+         * if propety is not set
+         */
+        mSecPhy = SystemProperties.getInt("persist.vendor.btstack.secphy", 2);
         int offload_mode = 1; //offload
         mBroadcastNativeInterface.init(1, mCodecConfig,offload_mode);
         thread.start();
@@ -968,6 +973,8 @@ public class BroadcastService extends ProfileService {
           adv_param.setScannable(false);
           adv_param.setInterval(AdvertisingSetParameters.INTERVAL_MIN); //100msec
           adv_param.setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH);
+          adv_param.setPrimaryPhy(1);
+          adv_param.setSecondaryPhy(mSecPhy);
           AdvertiseData AdvData = new AdvertiseData.Builder()
                                       .setIncludeDeviceName(true)
                                       .addServiceData(new ParcelUuid(BROADCAST_AUDIO_UUID), new byte[0]).build();
