@@ -71,6 +71,7 @@ Copyright (c) 2020, The Linux Foundation. All rights reserved.
 #include "btm_ble_api.h"
 #include "btm_int.h"
 #include "osi/include/osi.h"
+#include "osi/include/properties.h"
 #include "bta_dm_api.h"
 #include "bta_dm_adv_audio.h"
 
@@ -1333,6 +1334,46 @@ void bta_csip_give_new_set_found_cb (tBTA_CSIS_SRVC_INFO *srvc) {
   (*bta_csip_cb.p_cback)(BTA_CSIP_NEW_SET_FOUND_EVT, (tBTA_CSIP_DATA *)&new_set_params);
 }
 
+bool bta_csip_decrypt_sirk(tBTA_CSIS_SRVC_INFO *srvc, uint8_t *enc_sirk) {
+  // Get K from LTK or Link Key based on transport
+  Octet16 K = {};
+  uint8_t gatt_if, transport = BT_TRANSPORT_LE;
+  GATT_GetConnectionInfor(srvc->conn_id, &gatt_if, srvc->bd_addr, &transport);
+
+  char sample_data_prop[6];
+  osi_property_get("vendor.bt.pts.sample_csis_data", sample_data_prop, "false");
+
+  if (!strncmp("true", sample_data_prop, 4)) { // comparing prop with "true"
+    K = {0x67, 0x6e, 0x1b, 0x9b, 0xd4, 0x48, 0x69, 0x6f,
+         0x06, 0x1e, 0xc6, 0x22, 0x3c, 0xe5, 0xce, 0xd9};
+  } else if (transport == BT_TRANSPORT_BR_EDR) {
+    K = BTM_SecGetDeviceLinkKey(srvc->bd_addr);
+  } else if (transport == BT_TRANSPORT_LE) {
+    K = BTM_BleGetLTK(srvc->bd_addr);
+  }
+
+  if(is_key_empty(K)) {
+    APPL_TRACE_DEBUG("%s Invalid Key received", __func__);
+    srvc->discovery_status = BTA_CSIP_INVALID_KEY;
+    return false;
+  }
+
+  /* compute SALT */
+  Octet16 salt = bta_csip_get_salt();
+
+  // Compute T
+  Octet16 T = bta_csip_compute_T(salt, K);
+
+  // Compute final result k1
+  Octet16 k1 = bta_csip_compute_k1(T);
+
+  // Get decrypted SIRK
+  Octet16 r_k1;
+  std::reverse_copy(k1.begin(), k1.end(), r_k1.begin());
+  bta_csip_get_decrypted_sirk(r_k1, enc_sirk, srvc->sirk);
+  return true;
+}
+
 /*******************************************************************************
  *
  * Function         bta_sirk_read_cb
@@ -1358,9 +1399,12 @@ void bta_sirk_read_cb(uint16_t conn_id, tGATT_STATUS status,
 
   uint8_t type = 0xFF;
   LOG(INFO) << __func__ << " SIRK len = " << +len;
+
   //TODO: remove check (len == SIRK_SIZE) once spec is adopted
   if (!(len == SIRK_SIZE || len == (SIRK_SIZE + 1))) {
     APPL_TRACE_ERROR("%s : Invalid SIRK length", __func__);
+    srvc->discovery_status = BTA_CSIP_INVALID_SIRK_FORMAT;
+    bta_csip_csis_disc_complete_ind(srvc->bd_addr);
     return;
   }
   if (len == (SIRK_SIZE + 1)) {
@@ -1368,14 +1412,24 @@ void bta_sirk_read_cb(uint16_t conn_id, tGATT_STATUS status,
     APPL_TRACE_DEBUG("%s Type Field with SIRK = %d", __func__, type);
     if (type != ENCRYPTED_SIRK && type != PLAINTEXT_SIRK) {
       APPL_TRACE_ERROR("%s : Invalid SIRK Type", __func__);
+      srvc->discovery_status = BTA_CSIP_INVALID_KEY_TYPE;
+      bta_csip_csis_disc_complete_ind(srvc->bd_addr);
       return;
     }
-    if (type == ENCRYPTED_SIRK) {
-      APPL_TRACE_ERROR("%s : Encypted SIRK not yet supported!!", __func__);
-    }
   }
-  STREAM_TO_ARRAY(srvc->sirk, value, SIRK_SIZE);
 
+  if (type == ENCRYPTED_SIRK) {
+    uint8_t enc_sirk[SIRK_SIZE] = {};
+    STREAM_TO_ARRAY(enc_sirk, value, SIRK_SIZE);
+    if (bta_csip_decrypt_sirk(srvc, enc_sirk)) {
+      APPL_TRACE_ERROR("%s : Invalid Empty Key", __func__);
+      srvc->discovery_status = BTA_CSIP_INVALID_KEY;
+      bta_csip_csis_disc_complete_ind(srvc->bd_addr);
+      return;
+    }
+  } else {
+    STREAM_TO_ARRAY(srvc->sirk, value, SIRK_SIZE);
+  }
   // check if this set was found earlier
   uint8_t set_id = bta_csip_find_set_id_by_sirk (srvc->sirk);
   tBTA_CSET_CB *cset_cb = NULL;
@@ -1403,7 +1457,11 @@ void bta_sirk_read_cb(uint16_t conn_id, tGATT_STATUS status,
     LOG(INFO) << __func__ << " Device from existing set (set_id: " << +set_id << " )";
     //bta_csip_csis_disc_complete_ind(srvc->bd_addr);
     srvc->set_id = set_id;
-    bta_csip_update_set_member(set_id, srvc->bd_addr);
+    if (!bta_csip_update_set_member(set_id, srvc->bd_addr)) {
+      srvc->discovery_status = BTA_CSIP_ALL_MEMBERS_DISCOVERED;
+      bta_csip_csis_disc_complete_ind(srvc->bd_addr);
+      return;
+    }
 
     // Give set member found callback
     tBTA_SET_MEMBER_FOUND set_member_params =
@@ -1446,6 +1504,12 @@ void bta_size_read_cb(uint16_t conn_id, tGATT_STATUS status,
   }
 
   tBTA_CSIS_SRVC_INFO *srvc = (tBTA_CSIS_SRVC_INFO *)data;
+
+  if (srvc->discovery_status != BTA_CSIP_DISC_SUCCESS) {
+    APPL_TRACE_ERROR("%s: Ignore response (Reason: %d)", __func__, srvc->discovery_status);
+    return;
+  }
+
   srvc->size = *value;
   APPL_TRACE_DEBUG("%s size = %d", __func__, srvc->size);
 
@@ -1475,6 +1539,12 @@ void bta_size_read_cb(uint16_t conn_id, tGATT_STATUS status,
 void bta_lock_read_cb(uint16_t conn_id, tGATT_STATUS status,
                   uint16_t handle, uint16_t len,
                   uint8_t* value, void* data) {
+  if (status != GATT_SUCCESS) {
+    APPL_TRACE_ERROR("%s: LOCK Read failed. conn_id = %d status = %04x",
+                        __func__, conn_id, status);
+    return;
+  }
+
   APPL_TRACE_DEBUG("%s lock value = %d", __func__, *value);
 }
 
@@ -1491,7 +1561,18 @@ void bta_lock_read_cb(uint16_t conn_id, tGATT_STATUS status,
 void bta_rank_read_cb(uint16_t conn_id, tGATT_STATUS status,
                   uint16_t handle, uint16_t len,
                   uint8_t* value, void* data) {
+  if (status != GATT_SUCCESS) {
+    APPL_TRACE_ERROR("%s: Rank Read failed. conn_id = %d status = %04x",
+                        __func__, conn_id, status);
+    return;
+  }
+
   tBTA_CSIS_SRVC_INFO *srvc = (tBTA_CSIS_SRVC_INFO *)data;
+  if (srvc->discovery_status != BTA_CSIP_DISC_SUCCESS) {
+    APPL_TRACE_ERROR("%s: Ignore response (Reason: %d)", __func__, srvc->discovery_status);
+    return;
+  }
+
   srvc->rank = *value;
   APPL_TRACE_DEBUG("%s device: %s Rank = %d set_id: %d", __func__,
                    srvc->bd_addr.ToString().c_str(), srvc->rank, srvc->set_id);

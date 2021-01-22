@@ -68,7 +68,7 @@ enum {
 #define CSIP_LOCK_DENIED 0x80
 #define CSIP_LOCK_RELEASE_NOT_ALLOWED 0x81
 #define CSIP_INVALID_LOCK_VALUE 0x82
-#define CSIP_LOCK_ALREADY_GRANTED 0x85
+#define CSIP_LOCK_ALREADY_GRANTED 0x84
 
 /* Events when CSIP operations are completed */
 #define BTA_CSIP_NEW_SET_FOUND_EVT 1

@@ -53,6 +53,13 @@
 /* Max Supported coordinated sets per device*/
 #define MAX_SUPPORTED_SETS_PER_DEVICE 5
 
+/* Status of the CSIS Discovery*/
+#define BTA_CSIP_DISC_SUCCESS 0
+#define BTA_CSIP_INVALID_SIRK_FORMAT 1
+#define BTA_CSIP_INVALID_KEY 2
+#define BTA_CSIP_INVALID_KEY_TYPE 3
+#define BTA_CSIP_ALL_MEMBERS_DISCOVERED 4
+
 using bluetooth::Uuid;
 
 /* state machine events, these events are handled by the state machine */
@@ -156,6 +163,7 @@ typedef struct {
   uint8_t size;             /* size of the coordinated set */
   uint8_t lock;             /* lock status of the set member */
   uint8_t rank;             /* rank of the set member*/
+  uint8_t discovery_status = BTA_CSIP_DISC_SUCCESS; /* status of the CSIS discovery*/
   bluetooth::Uuid including_srvc_uuid; /* uuid of the service which includes CSIS*/
 
   /* Lock mamangement details*/
@@ -279,7 +287,7 @@ extern bool bta_csip_is_valid_lock_request(tBTA_SET_LOCK_PARAMS* lock_req);
 extern std::vector<RawAddress> bta_csip_arrange_set_members_by_order(
     uint8_t set_id, std::vector<RawAddress>& req_sm, bool ascending);
 extern tBTA_CSIP_CSET bta_csip_get_coordinated_set (uint8_t set_id);
-extern void bta_csip_update_set_member (uint8_t set_id, RawAddress addr);
+extern bool bta_csip_update_set_member (uint8_t set_id, RawAddress addr);
 extern tBTA_CSET_CB* bta_csip_get_cset_cb ();
 extern tBTA_CSET_CB* bta_csip_get_cset_cb_by_id (uint8_t set_id);
 extern uint8_t bta_csip_find_set_id_by_sirk (uint8_t* sirk);
@@ -309,6 +317,14 @@ extern void bta_csip_send_lock_req_cmpl_cb (tBTA_LOCK_STATUS_CHANGED cset_cb);
 extern void bta_csip_write_cccd (tBTA_CSIP_DEV_CB* p_cb, uint16_t char_handle,
                                  uint16_t cccd_handle);
 extern void bta_csip_preserve_cset (tBTA_CSIS_SRVC_INFO* srvc);
+extern Octet16 bta_csip_get_salt();
+extern Octet16 bta_csip_compute_T(Octet16 salt, Octet16 K);
+extern Octet16 bta_csip_compute_k1(Octet16 T);
+extern void  bta_csip_get_decrypted_sirk(Octet16 k1, uint8_t *enc_sirk, uint8_t *sirk);
+extern Octet16 bta_csip_get_aes_cmac_result(const Octet16& key, const Octet16& message);
+extern Octet16 bta_csip_get_aes_cmac_result(const Octet16& key, const uint8_t* input,
+                                            uint16_t length);
 extern void hex_string_to_byte_arr(char *str, uint8_t* byte_arr, uint8_t len);
 extern void byte_arr_to_hex_string(uint8_t* byte_arr, char* str, uint8_t len);
+extern bool is_key_empty(Octet16& key);
 #endif

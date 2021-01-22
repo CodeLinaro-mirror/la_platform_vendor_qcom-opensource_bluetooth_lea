@@ -45,6 +45,7 @@
 
 #include "osi/include/config.h"
 #include "btif/include/btif_config.h"
+#include "stack/crypto_toolbox/crypto_toolbox.h"
 
 /* CSIS Characteristic descriptors handles */
 #define CSIP_CCCD_UUID_VAL 0x2902
@@ -252,18 +253,23 @@ tBTA_CSIP_CSET bta_csip_get_coordinated_set (uint8_t set_id) {
  *
  * Description      Updates set member in the given set.
  *
- * Returns          void
+ * Returns          bool (true, if added successfully. Otherwise, false.)
  *
  ******************************************************************************/
-void bta_csip_update_set_member (uint8_t set_id, RawAddress addr) {
+bool bta_csip_update_set_member (uint8_t set_id, RawAddress addr) {
   for (tBTA_CSIP_CSET& cset: bta_csip_cb.csets) {
     if (cset.set_id == set_id) {
+      if (cset.set_members.size() == cset.size) {
+        LOG(ERROR) << __func__ << " All Set members already discovered.";
+        return false;
+      }
       cset.set_members.push_back(addr);
-      return;
+      return true;
     }
   }
 
   LOG(ERROR) << __func__ << "Coordinated set not found for set_id: " << +set_id;
+  return false;
 }
 
 /*******************************************************************************
@@ -1151,6 +1157,123 @@ void bta_csip_preserve_cset (tBTA_CSIS_SRVC_INFO* srvc) {
 
 /************************************************************************************
  *
+ * Function         bta_csip_get_salt
+ *
+ * Description      function s1: Used to compute SALT.
+ *
+ * Returns          Octet16 (cipher - SALT)
+ ************************************************************************************/
+Octet16 bta_csip_get_salt() {
+  Octet16 salt = {};
+  Octet16 zero = {};
+  uint8_t SIRKenc[] = {0x53, 0x49, 0x52, 0x4B, 0x65, 0x6E, 0x63};
+
+  salt = bta_csip_get_aes_cmac_result(zero, SIRKenc, 7);
+
+  return salt;
+}
+
+/************************************************************************************
+ *
+ * Function         bta_csip_compute_T
+ *
+ * Description      First step of k1 function. Used to compute T from SALT and K.
+ *
+ * Returns          Octet16 (cipher - T)
+ ************************************************************************************/
+Octet16 bta_csip_compute_T(Octet16 salt, Octet16 K) {
+  Octet16 T = {};
+
+  T = bta_csip_get_aes_cmac_result(salt, K);
+
+  return T;
+}
+
+/************************************************************************************
+ *
+ * Function         bta_csip_get_aes_cmac_result
+ *
+ * Description      Second step of k1 function. Used to compute k1 from T and "csis".
+ *
+ * Returns          Octet16 (cipher - k1)
+ ************************************************************************************/
+Octet16 bta_csip_compute_k1(Octet16 T) {
+  Octet16 k1 = {};
+  uint8_t csis[] = {0x63,0x73,0x69,0x73};
+
+  k1 = bta_csip_get_aes_cmac_result(T, csis, 4);
+
+  return k1;
+}
+
+/************************************************************************************
+ *
+ * Function         bta_csip_get_aes_cmac_result
+ *
+ * Description      sdf function. Used to compute SIRK from encrypted SIRK and k1.
+ *
+ * Returns          Octet16 (SIRK)
+ ************************************************************************************/
+void  bta_csip_get_decrypted_sirk(Octet16 k1, uint8_t *enc_sirk, uint8_t *sirk) {
+  for (int i = 0; i < 16; i++) {
+    sirk[i] = k1[i] ^ enc_sirk[i];
+  }
+}
+
+/************************************************************************************
+ *
+ * Function         bta_csip_get_aes_cmac_result
+ *
+ * Description      Used to get aes-cmac result (for 16 byte input and output
+ *                  in LSB->MSB order)
+ *
+ * Returns          Octet16 (cipher)
+ ************************************************************************************/
+Octet16 bta_csip_get_aes_cmac_result(const Octet16& key, const Octet16& message) {
+  Octet16 r_key, r_message, r_result;
+
+  // reverse inputs as required by crypto_toolbox::aes_cmac
+  std::reverse_copy(key.begin(), key.end(), r_key.begin());
+  std::reverse_copy(message.begin(), message.end(), r_message.begin());
+
+  Octet16 result = crypto_toolbox::aes_cmac(r_key, r_message.data(), r_message.size());
+
+  // reverse the result to get LSB->MSB order
+  std::reverse_copy(result.begin(), result.end(), r_result.begin());
+
+  return r_result;
+}
+
+/************************************************************************************
+ *
+ * Function         bta_csip_get_aes_cmac_result
+ *
+ * Description      Used to get aes-cmac result (for variable input and output
+ *                  in LSB->MSB order)
+ *
+ * Returns          Octet16 (cipher)
+ ************************************************************************************/
+Octet16 bta_csip_get_aes_cmac_result(const Octet16& key, const uint8_t* input,
+                                     uint16_t length) {
+  Octet16 r_key, r_result;
+
+  // reverse inputs as required by crypto_toolbox::aes_cmac
+  std::reverse_copy(key.begin(), key.end(), r_key.begin());
+  uint8_t *input_buf = (uint8_t *)osi_malloc(length);
+  for (int i = 0; i < length; i++) {
+    input_buf[i] = input[length - 1 - i];
+  }
+
+  Octet16 result = crypto_toolbox::aes_cmac(r_key, input_buf, length);
+
+  // reverse the result to get LSB->MSB order
+  std::reverse_copy(result.begin(), result.end(), r_result.begin());
+
+  return r_result;
+}
+
+/************************************************************************************
+ *
  * Function         byte_arr_to_hex_string
  *
  * Description      function used to get hex representation in string format for byte[].
@@ -1180,3 +1303,17 @@ void hex_string_to_byte_arr(char *str, uint8_t* byte_arr, uint8_t len) {
      sscanf(str, "%02hhx", &byte_arr[length]);
 }
 
+/************************************************************************************
+ *
+ * Function         is_key_empty
+ *
+ * Description      function used to check if key is 0 intialized.
+ *
+ * Returns          true, if all elements are 0. Otherwise, false.
+ ************************************************************************************/
+bool is_key_empty(Octet16& key) {
+  for (unsigned int i = 0; i < key.size(); i++) {
+    if (key[i] != 0) return false;
+  }
+  return true;
+}
