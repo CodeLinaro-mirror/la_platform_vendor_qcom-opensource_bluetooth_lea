@@ -645,7 +645,24 @@ bool is_remote_support_adv_audio(const RawAddress p_addr) {
             return true;
   }
 
-  return bta_is_remote_support_lea(p_addr);
+  bool status = bta_is_remote_support_lea(p_addr);
+  if (status) return true;
+
+  bt_property_t cod_prop;
+  uint32_t cod_p;
+
+  BTIF_STORAGE_FILL_PROPERTY(&cod_prop,
+      BT_PROPERTY_CLASS_OF_DEVICE, sizeof(cod_p), &cod_p);
+  btif_storage_get_remote_device_property(&p_addr,
+      &cod_prop);
+
+  if ((cod_p & MAJOR_LE_AUDIO_VENDOR_COD)
+      == MAJOR_LE_AUDIO_VENDOR_COD) {
+    BTIF_TRACE_DEBUG("%s ADV AUDIO COD is matched ", __func__);
+    return true;
+  }
+
+  return false;
 }
 
 void bte_dm_adv_audio_search_services_evt(tBTA_DM_SEARCH_EVT event,
