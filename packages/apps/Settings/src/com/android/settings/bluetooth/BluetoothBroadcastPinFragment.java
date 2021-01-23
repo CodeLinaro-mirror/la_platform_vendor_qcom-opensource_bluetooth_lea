@@ -109,7 +109,7 @@ public class BluetoothBroadcastPinFragment extends InstrumentedDialogFragment
         // Call lower layer to generate new pin
         LocalBluetoothManager mManager = Utils.getLocalBtManager(mContext);
         LocalBluetoothProfileManager profileManager = mManager.getProfileManager();
-        BroadcastProfile bapProfile = profileManager.getBroadcastProfile();
+        BroadcastProfile bapProfile = (BroadcastProfile) profileManager.getBroadcastProfile();
         if (mUserSelectedPinConfiguration != 0)
            bapProfile.setEncryption(true, mUserSelectedPinConfiguration, false);
         else

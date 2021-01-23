@@ -82,7 +82,7 @@ public class BluetoothBroadcastEnableController extends TogglePreferenceControll
         isBluetoothLeBroadcastAudioSupported = (((leAudioMask & BROADCAST_AUDIO_MASK) == BROADCAST_AUDIO_MASK) && SystemProperties.getBoolean(BLUETOOTH_LE_BROADCAST_AUDIO_PROP, false));
         if(isBluetoothLeBroadcastAudioSupported){
            mManager = Utils.getLocalBtManager(context);
-           mBapBroadcastProfile = mManager.getProfileManager().getBroadcastProfile();
+           mBapBroadcastProfile = (BroadcastProfile) mManager.getProfileManager().getBroadcastProfile();
            if (!mCallbacksRegistered) {
                Log.d(TAG, "Registering EventManager callbacks");
                mCallbacksRegistered = true;
@@ -118,7 +118,7 @@ public class BluetoothBroadcastEnableController extends TogglePreferenceControll
             switch (msg.what) {
             case BluetoothAdapter.STATE_ON:
                 if (mPreference != null) mPreference.setEnabled(true);
-                mBapBroadcastProfile = mManager.getProfileManager().getBroadcastProfile();
+                mBapBroadcastProfile = (BroadcastProfile) mManager.getProfileManager().getBroadcastProfile();
                 break;
             case BluetoothAdapter.STATE_TURNING_ON:
             case BluetoothAdapter.STATE_OFF:

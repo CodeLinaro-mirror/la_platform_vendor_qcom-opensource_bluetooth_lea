@@ -39,10 +39,12 @@ import android.util.Log;
 import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_FORBIDDEN;
 import static android.bluetooth.BluetoothProfile.CONNECTION_POLICY_ALLOWED;
 import com.android.settingslib.R;
+import androidx.annotation.Keep;
 
 /**
  * BroadcastProfile handles Bluetooth Broadcast profile.
  */
+@Keep
 public final class BroadcastProfile implements LocalBluetoothProfile {
     private static final String TAG = "BroadcastProfile";
     private static boolean V = true;
