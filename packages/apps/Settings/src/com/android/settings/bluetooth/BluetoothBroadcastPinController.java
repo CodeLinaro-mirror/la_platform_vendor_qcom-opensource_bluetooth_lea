@@ -211,7 +211,7 @@ public class BluetoothBroadcastPinController extends BasePreferenceController
 
         mBluetoothAdapter = BluetoothAdapter.getDefaultAdapter();
         LocalBluetoothProfileManager profileManager = mManager.getProfileManager();
-        BroadcastProfile bapProfile = profileManager.getBroadcastProfile();
+        BroadcastProfile bapProfile = (BroadcastProfile) profileManager.getBroadcastProfile();
         if ((mBluetoothAdapter.getState() == BluetoothAdapter.STATE_ON) &&
             (bapProfile.isProfileReady())) {
           byte[] key = bapProfile.getEncryptionKey();
