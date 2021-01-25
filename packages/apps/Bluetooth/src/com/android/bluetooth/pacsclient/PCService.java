@@ -19,7 +19,7 @@
  * limitations under the License.
  */
 
-package com.android.bluetooth.pacsclient;
+package com.android.bluetooth.pc;
 
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -51,8 +51,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 
-public class PacsClientService extends ProfileService{
-    private static final String TAG = "PacsClientService";
+public class PCService extends ProfileService{
+    private static final String TAG = "PCService";
     private static final boolean DBG = true;
     private static final int MAX_PACS_STATE_MACHINES = 50;
 
@@ -63,18 +63,15 @@ public class PacsClientService extends ProfileService{
 
     private AdapterService mAdapterService;
     private PacsClientNativeInterface mNativeInterface;
-    private static PacsClientService sInstance = null;
-
-    //Need add to BluetoothProfile
-    public static int PACSCLIENT = 24;
+    private static PCService sInstance = null;
 
     public static final String ACTION_CONNECTION_STATE_CHANGED =
                 "com.android.bluetooth.pacs.action.CONNECTION_STATE_CHANGED";
 
     /**
-     * Get the PacsClientService instance. Returns null if the service hasn't been initialized.
+     * Get the PCService instance. Returns null if the service hasn't been initialized.
      */
-    public static PacsClientService get() {
+    public static PCService get() {
         return sInstance;
     }
 
@@ -100,13 +97,13 @@ public class PacsClientService extends ProfileService{
         }
 
         mAdapterService = Objects.requireNonNull(AdapterService.getAdapterService(),
-                "AdapterService cannot be null when PacsClientService starts");
+                "AdapterService cannot be null when PCService starts");
         mNativeInterface = Objects.requireNonNull(PacsClientNativeInterface.getInstance(),
-                "PacsClientNativeInterface cannot be null when PacsClientService starts");
+                "PacsClientNativeInterface cannot be null when PCService starts");
 
         // Start handler thread for state machines
         mStateMachines.clear();
-        mStateMachinesThread = new HandlerThread("PacsClientService.StateMachines");
+        mStateMachinesThread = new HandlerThread("PCService.StateMachines");
         mStateMachinesThread.start();
         mNativeInterface.init();
         sInstance = this;
@@ -164,12 +161,12 @@ public class PacsClientService extends ProfileService{
     }
 
     /**
-   * Get the PacsClientService instance
-   * @return PacsClientService instance
+   * Get the PCService instance
+   * @return PCService instance
    */
-    public static synchronized PacsClientService getPacsClientService() {
+    public static synchronized PCService getPCService() {
         if (sInstance == null) {
-            Log.w(TAG, "getPacsClientService(): service is NULL");
+            Log.w(TAG, "getPCService(): service is NULL");
             return null;
         }
 

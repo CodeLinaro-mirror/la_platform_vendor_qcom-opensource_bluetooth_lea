@@ -65,6 +65,12 @@ namespace android {
       return JNI_ERR;
     }
 
+    status = android::register_com_android_bluetooth_pacs_client(env);
+    if (status < 0) {
+      ALOGE("jni pacs client registration failure: %d", status);
+      return JNI_ERR;
+    }
+
     return JNI_VERSION_1_6;
   }
 }

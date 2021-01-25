@@ -48,7 +48,7 @@
  *
  */
 
-package com.android.bluetooth.pacsclient;
+package com.android.bluetooth.pc;
 
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothProfile;
@@ -91,7 +91,7 @@ final class PacsClientStateMachine extends StateMachine {
     private Connected mConnected;
     private int mLastConnectionState = -1;
 
-    private PacsClientService mService;
+    private PCService mService;
     private PacsClientNativeInterface mNativeInterface;
     private BluetoothCodecConfig[] mSinkPacsConfig;
     private BluetoothCodecConfig[] mSrcPacsConfig;
@@ -103,7 +103,7 @@ final class PacsClientStateMachine extends StateMachine {
 
     private final BluetoothDevice mDevice;
 
-    PacsClientStateMachine(BluetoothDevice device, PacsClientService svc,
+    PacsClientStateMachine(BluetoothDevice device, PCService svc,
             PacsClientNativeInterface nativeInterface, Looper looper) {
         super(TAG, looper);
         mDevice = device;
@@ -123,7 +123,7 @@ final class PacsClientStateMachine extends StateMachine {
         setInitialState(mDisconnected);
     }
 
-    static PacsClientStateMachine make(BluetoothDevice device, PacsClientService svc,
+    static PacsClientStateMachine make(BluetoothDevice device, PCService svc,
             PacsClientNativeInterface nativeInterface, Looper looper) {
         Log.i(TAG, "make for device " + device);
         PacsClientStateMachine PacsClientSm = new PacsClientStateMachine(device, svc,
@@ -651,7 +651,7 @@ final class PacsClientStateMachine extends StateMachine {
         log("Connection state " + mDevice + ": " + profileStateToString(prevState)
                     + "->" + profileStateToString(newState));
         mService.onConnectionStateChangedFromStateMachine(mDevice, newState, prevState);
-        Intent intent = new Intent(PacsClientService.ACTION_CONNECTION_STATE_CHANGED);
+        Intent intent = new Intent(PCService.ACTION_CONNECTION_STATE_CHANGED);
         intent.putExtra(BluetoothProfile.EXTRA_PREVIOUS_STATE, prevState);
         intent.putExtra(BluetoothProfile.EXTRA_STATE, newState);
         intent.putExtra(BluetoothDevice.EXTRA_DEVICE, mDevice);
