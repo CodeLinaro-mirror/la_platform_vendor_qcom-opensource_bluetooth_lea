@@ -210,7 +210,8 @@ public class BroadcastService extends ProfileService {
             //mHapCodecConfig = new BroadcastCodecConfig(mPartialSimulcast);
         }
         String mNewCodecId = SystemProperties.get("persist.vendor.btstack.new_lc3_id");
-        if (mNewCodecId.isEmpty() || "true".equals(mNewCodecId)) {
+        if (mNewCodecId.isEmpty() || "true".equals(mNewCodecId) ||
+            "6".equals(mNewCodecId)) {
             new_codec_id = true;
         }
         /* Property to set seconday advertising phy to 1M or 2M. 2M is selected by default
@@ -1136,7 +1137,7 @@ public class BroadcastService extends ProfileService {
         byte mOctetsPerFrameLength = 3;
         byte mOctestPerFrameType = 0x04;
         long LC3_CODEC_ID_OLD = 0x0000000001;
-        long LC3_CODEC_ID = 0x0000000007;
+        long LC3_CODEC_ID = 0x0000000006;
         byte mCodecConfigLength = 0x10; //to be changed
         byte mMediaContextType = 0x10;
         byte [] BroadcastBaseArray = null;
