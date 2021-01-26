@@ -63,6 +63,8 @@
 
 #define BTA_DM_LE_AUDIO_SEARCH_CMPL_EVT 7
 
+#define BTA_DM_GROUP_DATA_TYPE 0x2E
+
 typedef struct {
   RawAddress peer_address;
   bool in_use =false;

@@ -91,6 +91,9 @@ public class GroupScanner {
     // message when set member discovery timeout happens
     private static final int MSG_SET_MEMBER_DISC_TIMEOUT = 3;
 
+    // message to handle PSRI from EIR packet
+    private static final int MSG_HANDLE_EIR_RESPONSE = 4;
+
     // PSRI Service AD Type
     private final ParcelUuid PSRI_SERVICE_ADTYPE_UUID
             = BluetoothUuid.parseUuidFrom(new byte[]{0x2E, 0x00});
@@ -195,6 +198,29 @@ public class GroupScanner {
                     startPsriResolution(srvcData);
                     break;
 
+                case MSG_HANDLE_EIR_RESPONSE:
+                    EirData eirData = (EirData)msg.obj;
+                    mCurrentDevice = eirData.curDevice;
+                    byte[] eirGroupData = eirData.groupData;
+
+                    // skip eir if already processed for this device
+                    if (scannedDevices.contains(mCurrentDevice)) {
+                        if (VDBG) {
+                            Log.w(TAG, "duplicate eir or Device"
+                                    + mCurrentDevice + " PSRI already resolved. Ignore");
+                         }
+                        return;
+                    }
+
+                    scannedDevices.add(mCurrentDevice);
+                    if (eirGroupData == null || eirGroupData.length != PSRI_LEN) {
+                        Log.e(TAG, "PSRI data with incorrect length found "
+                                + "in EIR of " + mCurrentDevice);
+                        return;
+                    }
+                    startPsriResolution(eirGroupData);
+                    break;
+
                 // High priority msg received in front of the message queue
                 case MSG_SET_MEMBER_DISC_TIMEOUT:
                     mDiscoveryStoppedReason = BluetoothDeviceGroup.DISCOVERY_STOPPED_BY_TIMEOUT;
@@ -250,6 +276,29 @@ public class GroupScanner {
             mScanResolution = false;
             Log.e(TAG, "Scan failed. Error code: " + new Integer(errorCode).toString());
         }
+    }
+
+    /* EIR Data */
+    private class EirData {
+        private BluetoothDevice curDevice;
+        private byte[] groupData;
+
+        EirData(BluetoothDevice device, byte[] data) {
+            curDevice = device;
+            groupData = data;
+        }
+    }
+
+    /* API that handles PSRI received from EIR */
+    public void handleEIRGroupData(BluetoothDevice device, byte[] data) {
+        if (VDBG) Log.v(TAG, "handleEirData: device: " + device);
+        if (mHandler != null && mScanResolution) {
+            EirData eirData = new EirData(device, data);
+            mHandler.sendMessage(mHandler.obtainMessage(MSG_HANDLE_EIR_RESPONSE, eirData));
+         } else {
+            if (VDBG) Log.e(TAG, "handleEirData mHandler is null" +
+                                 " or Inquiry Scan Resolution is stopped");
+         }
     }
 
     /* API to start set discovery by starting either LE scan or BREDR Inquiry */

@@ -296,6 +296,11 @@ public class GroupService extends ProfileService {
         }
     }
 
+   /* API to accept PSRI data from EIR packet */
+    public void handleEIRGroupData(BluetoothDevice device, String data) {
+        mGroupScanner.handleEIRGroupData(device, data.getBytes());
+    }
+
     public static void setAdvanceAudioSupport() {
         Log.d(TAG, "setAdvanceAudioSupport: Setting support from LEA Module");
 
