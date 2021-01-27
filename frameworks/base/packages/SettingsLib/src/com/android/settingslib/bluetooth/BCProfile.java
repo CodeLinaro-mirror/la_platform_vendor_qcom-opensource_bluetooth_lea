@@ -35,10 +35,11 @@ import com.android.settingslib.R;
 import android.os.SystemProperties;
 import android.os.Handler;
 
-
+import androidx.annotation.Keep;
 import java.util.ArrayList;
 import java.util.List;
 
+@Keep
 public class BCProfile implements LocalBluetoothProfile {
     private static final String TAG = "BCProfile";
     private static boolean V = true;
@@ -275,9 +276,13 @@ public class BCProfile implements LocalBluetoothProfile {
         return isBCSupported;
     }
 
-    static public boolean isBASeeker(ParcelUuid[] uuids) {
+    static public boolean isBASeeker(BluetoothDevice device) {
        //always send true
-       boolean isSeeker = SystemProperties.getBoolean("persist.vendor.service.bt.baseeker", false);;
+       boolean isSeeker = SystemProperties.getBoolean("persist.vendor.service.bt.baseeker", false);
+       ParcelUuid[] uuids = null;
+       if (device != null) {
+          uuids = device.getUuids();
+       }
        ParcelUuid sd = ParcelUuid.fromString("00008FDB-0000-1000-8000-00805F9B34FB");
        if (isBCSupported()) {
            if (uuids != null) {
