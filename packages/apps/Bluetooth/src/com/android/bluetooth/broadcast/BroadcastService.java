@@ -200,7 +200,7 @@ public class BroadcastService extends ProfileService {
             Objects.requireNonNull(mAudioManager,
             "AudioManager cannot be null when A2dpService starts");
         HandlerThread thread = new HandlerThread("BroadcastHandler");
-        mBroadcastConfigSettings = SystemProperties.getInt("persist.vendor.btstack.bap_ba_setting", 8);
+        mBroadcastConfigSettings = SystemProperties.getInt("persist.vendor.btstack.bap_ba_setting", 4);
         mBroadcastCodecConfig = new BroadcastCodecConfig();
         String PartialSimulcast = SystemProperties.get("persist.vendor.btstack.partial_simulcast");
         if (!PartialSimulcast.isEmpty() && "true".equals(PartialSimulcast)) {
