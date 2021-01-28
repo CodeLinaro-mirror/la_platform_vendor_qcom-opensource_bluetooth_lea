@@ -165,8 +165,92 @@ public class CallAudio {
         return true;
     }
 
-
     public boolean startScoUsingVirtualVoiceCall() {
+        mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
+        BluetoothDevice mActivedevice = null;
+        int profile;
+        mActiveDeviceManager = ActiveDeviceManagerService.get();
+        if(mActiveDeviceManager != null) {
+            mActivedevice = mActiveDeviceManager.getActiveDevice(ApmConst.AudioFeatures.CALL_AUDIO);
+            if(mActivedevice == null) {
+                Log.e(TAG, "startScoUsingVirtualVoiceCall failed. Active Device is null");
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        checkA2dpState();
+
+        profile = getProfile(mActivedevice);
+        switch(profile) {
+            case ApmConst.AudioProfiles.HFP:
+                HeadsetService headsetService = HeadsetService.getHeadsetService();
+                if(headsetService != null) {
+                    if(headsetService.startScoUsingVirtualVoiceCall()) {
+                        return true;
+                    }
+                }
+                break;
+            /*case ApmConst.AudioProfiles.BAP_CALL:
+            case ApmConst.AudioProfiles.TMAP_CALL:
+                StreamAudioService mStreamAudioService = StreamAudioService.getStreamAudioService();
+                if(mStreamAudioService != null) {
+                    if(mStreamAudioService.startVitrualVoiceCall()) {
+                        return true;
+                    }
+                }
+                break;*/
+            default:
+                Log.e(TAG, "Unhandled profile");
+                break;
+        }
+
+        Log.e(TAG, "startScoUsingVirtualVoiceCall failed. Device: " + mActivedevice);
+        mAudioManager.setParameters("A2dpSuspended=false");
+        return false;
+    }
+
+    public boolean stopScoUsingVirtualVoiceCall() {
+        mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
+        BluetoothDevice mActivedevice = null;
+        int profile;
+        mActiveDeviceManager = ActiveDeviceManagerService.get();
+        if(mActiveDeviceManager != null) {
+            mActivedevice = mActiveDeviceManager.getActiveDevice(ApmConst.AudioFeatures.CALL_AUDIO);
+            if(mActivedevice == null) {
+                Log.e(TAG, "stopScoUsingVirtualVoiceCall failed. Active Device is null");
+                return false;
+            }
+        } else {
+            return false;
+        }
+
+        profile = getProfile(mActivedevice);
+        switch(profile) {
+            case ApmConst.AudioProfiles.HFP:
+                HeadsetService headsetService = HeadsetService.getHeadsetService();
+                if(headsetService != null) {
+                    return headsetService.stopScoUsingVirtualVoiceCall();
+                }
+                break;
+            /*case ApmConst.AudioProfiles.BAP_CALL:
+            case ApmConst.AudioProfiles.TMAP_CALL:
+                StreamAudioService mStreamAudioService = StreamAudioService.getStreamAudioService();
+                if(mStreamAudioService != null) {
+                    return mStreamAudioService.stopVitrualVoiceCall();
+                }
+                break;*/
+            default:
+                Log.e(TAG, "Unhandled profile");
+                break;
+        }
+
+        Log.e(TAG, "stopScoUsingVirtualVoiceCall failed. Device: " + mActivedevice);
+        return false;
+    }
+
+    /*public boolean startScoUsingVirtualVoiceCall() {
         mContext.enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH_ADMIN permission");
         BluetoothDevice mActivedevice = null;
         CallDevice mCallDevice;
@@ -185,13 +269,13 @@ public class CallAudio {
                 status = false;
             }
             status = service.startScoUsingVirtualVoiceCall();
-        } /*else if(ApmConst.AudioProfiles.BAP == profileID) {
+        } else if(ApmConst.AudioProfiles.BAP == profileID) {
             LeStreamService service = LeStreamService.getLeStreamService();
             if(service != null) {
                 //TODO: What needs to call here in case of LE
                 // status = service.service.startScoUsingVirtualVoiceCall;
             }
-        }*/ else {
+        } else {
             Log.e(TAG, "Unhandled startScoUsingVirtualVoiceCall request for profile: " + profileID);
             status = false;
         }
@@ -221,18 +305,18 @@ public class CallAudio {
                 status = false;
             }
             status = service.stopScoUsingVirtualVoiceCall();
-        } /*else if(ApmConst.AudioProfiles.BAP == profileID) {
+        } else if(ApmConst.AudioProfiles.BAP == profileID) {
             LeStreamService service = LeStreamService.getLeStreamService();
             if(service != null) {
                 //TODO: What needs to call here in case of LE
                 // status = service.service.stopScoUsingVirtualVoiceCall;
             }
-        }*/ else {
+        } else {
             Log.e(TAG, "Unhandled stopScoUsingVirtualVoiceCall request for profile: " + profileID);
             status = false;
         }
         return status;
-    }
+    }*/
 
     int getProfile(BluetoothDevice mDevice) {
         DeviceProfileMap dMap = DeviceProfileMap.getDeviceProfileMapInstance();
