@@ -34,7 +34,6 @@ import android.annotation.Nullable;
 import android.annotation.RequiresPermission;
 import android.annotation.SdkConstant;
 import android.annotation.SdkConstant.SdkConstantType;
-//import android.annotation.UnsupportedAppUsage;
 import android.content.Context;
 import android.os.Binder;
 import android.os.Build;
@@ -47,15 +46,13 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * This class provides the public APIs to control the Bluetooth A2DP
+ * This class provides the public APIs to control the Bluetooth Broadcast
  * profile.
  *
- * <p>BluetoothA2dp is a proxy object for controlling the Bluetooth A2DP
- * Service via IPC. Use {@link BluetoothAdapter#getProfileProxy} to get
- * the BluetoothA2dp proxy object.
+ * <p>BluetoothBroadcast is a proxy object for controlling the Bluetooth
+ * Broadcast Service via IPC. Use {@link BluetoothAdapter#getProfileProxy}
+ * to get the BluetoothBroadcast proxy object.
  *
- * <p> Android only supports one connected Bluetooth A2dp device at a time.
- * Each method is protected with its appropriate permission.
  * @hide
  */
 
