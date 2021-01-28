@@ -154,7 +154,6 @@ int current_handle = -1;
 int current_iso_index = 0;
 
 int config_req_handle = -1;
-uint16_t transport_latency;
 /**
  * Local functions
  */
@@ -755,6 +754,7 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
   BTIF_TRACE_DEBUG("[BapBroadcast]:%s", __func__);
   char value[PROPERTY_VALUE_MAX] = {'\0'};
   char latency[PROPERTY_VALUE_MAX] = {'\0'};
+  char retrans[PROPERTY_VALUE_MAX] = {'\0'};
   if (mode == 1) offload_enabled_ = true;
   callbacks_ = callbacks;
   default_config_ = codec_config;
@@ -767,9 +767,14 @@ bt_status_t BtifBapBroadcastSource::Init(btbap_broadcast_callbacks_t* callbacks,
   } else  {
       mBisMultiplier = 1;
   }
+  //TODO Set default latency value to 60msec for 10msec frame duration
   osi_property_get("persist.vendor.btstack.transport_latency",latency,"10");
-  transport_latency = atoi(latency);
-  BTIF_TRACE_IMP("%s: transport_latency: %d", __func__, transport_latency);
+  mBigParams.max_transport_latency = atoi(latency);
+  osi_property_get("persist.vendor.btstack.bis_rtn",retrans,"2");
+  mBigParams.rtn = atoi(retrans);
+  if (mBigParams.rtn > 4) mBigParams.rtn = 4;
+  BTIF_TRACE_IMP("%s: transport_latency: %d, rtn: %d",
+                  __func__, mBigParams.max_transport_latency, mBigParams.rtn);
   BTIF_TRACE_IMP("%s: Fetch broadcast encryption key", __func__);
 
   size_t length = OCTET16_LEN;
@@ -1304,7 +1309,7 @@ static void btif_bap_ba_create_big(int adv_handle) {
   param.num_bis = bms->NumBises();
   param.sdu_int = mBigParams.sdu_int;
   param.max_sdu = mBigParams.max_sdu;
-  param.max_transport_latency = transport_latency;
+  param.max_transport_latency = mBigParams.max_transport_latency;
   param.rtn = mBigParams.rtn;
   param.phy = mBigParams.phy;
   param.packing = mBigParams.packing;;//0 : sequential, 1: interleaved
