@@ -552,7 +552,7 @@ public class CallAudio {
         }
 
         int profileIndex = mCallDevice.getProfileIndex(profile);
-        prevState = mCallDevice.profileConnStatus[profileIndex];
+        prevState = mCallDevice.deviceConnStatus;
         mCallDevice.profileConnStatus[profileIndex] = state;
         switch(mCallDevice.profileConnStatus[(profileIndex+1)%2]) {
         /*Send Broadcast based on state of other profile*/

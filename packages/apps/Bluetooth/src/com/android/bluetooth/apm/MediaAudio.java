@@ -550,7 +550,7 @@ public class MediaAudio {
         }
 
         int profileIndex = mMediaDevice.getProfileIndex(profile);
-        prevState = mMediaDevice.profileConnStatus[profileIndex];
+        prevState = mMediaDevice.deviceConnStatus;
         mMediaDevice.profileConnStatus[profileIndex] = state;
         switch(mMediaDevice.profileConnStatus[(profileIndex+1)%2]) {
         /*Send Broadcast based on state of other profile*/
