@@ -471,7 +471,6 @@ public class BCService extends ProfileService {
      * @return true if BAss profile successfully connected, false otherwise
      */
     public boolean connect(BluetoothDevice device) {
-        boolean retval = false;
         enforceCallingOrSelfPermission(BLUETOOTH_ADMIN_PERM, "Need BLUETOOTH ADMIN permission");
         if (DBG) {
             Log.d(TAG, "connect(): " + device);
@@ -488,7 +487,7 @@ public class BCService extends ProfileService {
 
             stateMachine.sendMessage(BassClientStateMachine.CONNECT);
         }
-        return retval;
+        return true;
     }
 
   /**
@@ -511,7 +510,6 @@ public class BCService extends ProfileService {
 
           stateMachine.sendMessage(BassClientStateMachine.DISCONNECT);
         }
-
         return true;
     }
 
@@ -703,7 +701,7 @@ public class BCService extends ProfileService {
             try {
                 cb.onBleBroadcastAudioSourceRemoved(device, sourceId, status);
             } catch (RemoteException e)  {
-                Log.e(TAG, "Exception while calling onBleBroadcastAudioSourceUpdated");
+                Log.e(TAG, "Exception while calling onBleBroadcastAudioSourceRemoved");
             }
         }
     }
@@ -718,7 +716,7 @@ public class BCService extends ProfileService {
             try {
                 cb.onBleBroadcastPinUpdated(device, sourceId, status);
             } catch (RemoteException e)  {
-                Log.e(TAG, "Exception while calling onBleBroadcastAudioSourceUpdated");
+                Log.e(TAG, "Exception while calling onBleBroadcastPinUpdated");
             }
         }
     }
@@ -768,8 +766,7 @@ public class BCService extends ProfileService {
         }
         boolean ret = false;
         if (bassUtils != null) {
-            bassUtils.searchforLeAudioBroadcasters(device, cbs);
-            ret = true;
+            ret = bassUtils.searchforLeAudioBroadcasters(device, cbs);
         } else {
             Log.e(TAG, "searchforLeAudioBroadcasters :Null Bass Util Handle" + device);
             ret = false;
@@ -786,8 +783,7 @@ public class BCService extends ProfileService {
         }
         boolean ret = false;
         if (bassUtils != null) {
-            bassUtils.stopSearchforLeAudioBroadcasters(device, cbs);
-            ret = true;
+            ret = bassUtils.stopSearchforLeAudioBroadcasters(device, cbs);
         } else {
             Log.e(TAG, "stopsearchforLeAudioBroadcasters :Null Bass Util Handle" + device);
             ret = false;
@@ -1184,7 +1180,8 @@ public class BCService extends ProfileService {
         int setId = getCsetId(device);
         BassCsetManager setMgr = getOrCreateCSetManager(setId, device);
         if (setMgr == null) {
-            //return false;
+            Log.e(TAG, "triggerUnlockforCSet: setMgr is NULL");
+            return;
         }
         //Sending UnLock to
         log ("sending Unlock to device:" + device);
@@ -1266,7 +1263,6 @@ public class BCService extends ProfileService {
         //*_CSIP
         isLockAvail = mAdapterService.isGroupExclAccessSupport(device);
         //_CSIP*/
-
 
         log("isLockSupportAvailable for:" + device + "returns " + isLockAvail);
         return isLockAvail;
@@ -1469,7 +1465,7 @@ public class BCService extends ProfileService {
 
         private BCService getService() {
             if (!Utils.checkCaller()) {
-                Log.w(TAG, "HearingAid call not allowed for non-active user");
+                Log.w(TAG, "BCService not allowed for non-active user");
                 return null;
             }
 
@@ -1602,7 +1598,6 @@ public class BCService extends ProfileService {
                 return false;
             }
             return service.startScanOffloadInternal(device, isGroupOp);
-
         }
 
         @Override
