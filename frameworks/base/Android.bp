@@ -1,4 +1,0 @@
-filegroup {
-    name: "framework-bluetooth-lea-srcs",
-    srcs: ["core/**/*.java",],
-}
